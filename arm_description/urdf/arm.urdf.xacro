@@ -1,0 +1,337 @@
+<?xml version="1.0"?>
+<robot name="arm" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- ==================== PARAMETERS & PLUGINS ==================== -->
+  <xacro:arg name="is_ignition" default="true"/>
+
+  <gazebo>
+    <plugin filename="libgz_ros2_control-system.so" name="gz_ros2_control::GazeboSimROS2ControlPlugin">
+      <parameters>$(find arm_controller)/config/robot_controllers.yaml</parameters>
+    </plugin>
+  </gazebo>
+
+  <!-- ==================== MATERIALS ==================== -->
+  <material name="gray"><color rgba="0.3 0.3 0.3 1.0"/></material>
+  <material name="silver"><color rgba="0.75 0.75 0.78 1.0"/></material>
+  <material name="dark_gray"><color rgba="0.15 0.15 0.15 1.0"/></material>
+
+  <!-- ==================== INERTIA MACROS ==================== -->
+  <xacro:macro name="cylinder_inertia_z" params="mass radius length">
+    <inertial>
+      <mass value="${mass}"/>
+      <origin xyz="0 0 ${length/2}" rpy="0 0 0"/>
+      <inertia ixx="${(1/12) * mass * (3*radius*radius + length*length)}" ixy="0.0" ixz="0.0"
+               iyy="${(1/12) * mass * (3*radius*radius + length*length)}" iyz="0.0"
+               izz="${(1/2) * mass * (radius*radius)}"/>
+    </inertial>
+  </xacro:macro>
+
+  <xacro:macro name="cylinder_inertia_x" params="mass radius length">
+    <inertial>
+      <mass value="${mass}"/>
+      <origin xyz="${length/2} 0 0" rpy="0 0 0"/>
+      <inertia ixx="${(1/2) * mass * (radius*radius)}" ixy="0.0" ixz="0.0"
+               iyy="${(1/12) * mass * (3*radius*radius + length*length)}" iyz="0.0"
+               izz="${(1/12) * mass * (3*radius*radius + length*length)}"/>
+    </inertial>
+  </xacro:macro>
+
+  <xacro:macro name="sphere_inertia" params="mass radius">
+    <inertial>
+      <mass value="${mass}"/>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <inertia ixx="${(2/5) * mass * radius * radius}" ixy="0.0" ixz="0.0"
+               iyy="${(2/5) * mass * radius * radius}" iyz="0.0"
+               izz="${(2/5) * mass * radius * radius}"/>
+    </inertial>
+  </xacro:macro>
+
+  <xacro:macro name="box_inertia" params="mass x y z">
+    <inertial>
+      <mass value="${mass}"/>
+      <origin xyz="${x/2} 0 0" rpy="0 0 0"/>
+      <inertia ixx="${(1/12) * mass * (y*y + z*z)}" ixy="0.0" ixz="0.0"
+               iyy="${(1/12) * mass * (x*x + z*z)}" iyz="0.0"
+               izz="${(1/12) * mass * (x*x + y*y)}"/>
+    </inertial>
+  </xacro:macro>
+
+  <!-- ==================== BASE & SHOULDER ==================== -->
+  <link name="base_link"/>
+
+  <joint name="j0" type="fixed">
+    <origin xyz="0.0 0.0 0.0" rpy="0.0 0.0 0.0"/>
+    <parent link="base_link"/>
+    <child link="l0"/>
+  </joint>
+
+  <!-- Base Turret (Stationary) -->
+  <link name="l0">
+    <xacro:cylinder_inertia_z mass="12.0" radius="0.1" length="0.06"/>
+    <visual>
+      <geometry><cylinder radius="0.1" length="0.06"/></geometry>
+      <origin xyz="0 0 0.03" rpy="0 0 0"/>
+      <material name="dark_gray"/>
+    </visual>
+    <collision>
+      <geometry><cylinder radius="0.1" length="0.06"/></geometry>
+      <origin xyz="0 0 0.03" rpy="0 0 0"/>
+    </collision>
+  </link>
+
+  <!-- J1: Base Yaw (Z-axis) -->
+  <joint name="j1" type="revolute">
+    <origin xyz="0.0 0.0 0.06" rpy="0.0 0.0 0.0"/>
+    <parent link="l0"/>
+    <child link="l1"/>
+    <axis xyz="0.0 0.0 1.0"/>
+    <limit lower="-${pi}" upper="${pi}" effort="80.0" velocity="1.5"/>
+  </joint>
+
+  <link name="l1">
+    <xacro:cylinder_inertia_z mass="3.0" radius="0.05" length="0.15"/>
+    <visual>
+      <geometry><cylinder radius="0.05" length="0.15"/></geometry>
+      <origin xyz="0.0 0.0 0.075" rpy="0 0 0"/>
+      <material name="silver"/>
+    </visual>
+    <collision>
+      <geometry><cylinder radius="0.05" length="0.15"/></geometry>
+      <origin xyz="0.0 0.0 0.075" rpy="0 0 0"/>
+    </collision>
+  </link>
+
+  <!-- ==================== UPPER ARM & FOREARM ==================== -->
+  <!-- J2: Shoulder Pitch (Y-axis) -->
+  <joint name="j2" type="revolute">
+    <origin xyz="0.0 0.0 0.15" rpy="0.0 0.0 0.0"/>
+    <parent link="l1"/>
+    <child link="l2"/>
+    <axis xyz="0.0 1.0 0.0"/>
+    <limit lower="-2.35" upper="2.35" effort="80.0" velocity="1.5"/>
+  </joint>
+
+  <link name="l2">
+    <xacro:cylinder_inertia_x mass="2.5" radius="0.04" length="0.30"/>
+    <visual>
+      <geometry><sphere radius="0.045"/></geometry>
+      <material name="gray"/> 
+    </visual>
+    <visual>
+      <geometry><cylinder radius="0.035" length="0.30"/></geometry>
+      <origin xyz="0.15 0.0 0.0" rpy="0.0 ${pi/2} 0.0"/>
+      <material name="silver"/>
+    </visual>
+    <collision>
+      <geometry><cylinder radius="0.035" length="0.30"/></geometry>
+      <origin xyz="0.15 0.0 0.0" rpy="0.0 ${pi/2} 0.0"/>
+    </collision>
+  </link>
+
+  <!-- J3: Elbow Pitch (Y-axis) -->
+  <joint name="j3" type="revolute">
+    <origin xyz="0.30 0.0 0.0" rpy="0.0 0.0 0.0"/>
+    <parent link="l2"/>
+    <child link="l3"/>
+    <axis xyz="0.0 1.0 0.0"/>
+    <limit lower="-2.6" upper="2.6" effort="50.0" velocity="1.5"/>
+  </joint>
+
+  <link name="l3">
+    <xacro:cylinder_inertia_x mass="1.8" radius="0.035" length="0.28"/>
+    <visual>
+      <geometry><sphere radius="0.04"/></geometry>
+      <material name="gray"/> 
+    </visual>
+    <visual>
+      <geometry><cylinder radius="0.03" length="0.28"/></geometry>
+      <origin xyz="0.14 0.0 0.0" rpy="0.0 ${pi/2} 0.0"/>
+      <material name="silver"/>
+    </visual>
+    <collision>
+      <geometry><cylinder radius="0.03" length="0.28"/></geometry>
+      <origin xyz="0.14 0.0 0.0" rpy="0.0 ${pi/2} 0.0"/>
+    </collision>
+  </link>
+
+  <!-- ==================== SPHERICAL WRIST (J4, J5, J6) ==================== -->
+  <!-- J4: Forearm Roll (X-axis) -->
+  <joint name="j4" type="revolute">
+    <origin xyz="0.28 0.0 0.0" rpy="0.0 0.0 0.0"/>
+    <parent link="l3"/>
+    <child link="l4"/>
+    <axis xyz="1.0 0.0 0.0"/>
+    <limit lower="-${pi}" upper="${pi}" effort="30.0" velocity="2.0"/>
+  </joint>
+
+  <link name="l4">
+    <xacro:sphere_inertia mass="0.6" radius="0.035"/>
+    <visual>
+      <geometry><sphere radius="0.035"/></geometry>
+      <material name="gray"/>
+    </visual>
+    <collision>
+      <geometry><sphere radius="0.035"/></geometry>
+    </collision>
+  </link>
+
+  <!-- J5: Wrist Pitch (Y-axis) -->
+  <joint name="j5" type="revolute">
+    <origin xyz="0.05 0.0 0.0" rpy="0.0 0.0 0.0"/>
+    <parent link="l4"/>
+    <child link="l5"/>
+    <axis xyz="0.0 1.0 0.0"/>
+    <limit lower="-2.0" upper="2.0" effort="30.0" velocity="2.0"/>
+  </joint>
+
+  <link name="l5">
+    <xacro:sphere_inertia mass="0.5" radius="0.03"/>
+    <visual>
+      <geometry><sphere radius="0.03"/></geometry>
+      <material name="gray"/>
+    </visual>
+    <collision>
+      <geometry><sphere radius="0.03"/></geometry>
+    </collision>
+  </link>
+
+  <!-- J6: Flange Roll (X-axis) -->
+  <joint name="j6" type="revolute">
+    <origin xyz="0.04 0.0 0.0" rpy="0.0 0.0 0.0"/>
+    <parent link="l5"/>
+    <child link="end_effector"/>
+    <axis xyz="1.0 0.0 0.0"/>
+    <limit lower="-${2*pi}" upper="${2*pi}" effort="20.0" velocity="2.5"/>
+  </joint>
+
+  <!-- ==================== END EFFECTOR & GRIPPER ==================== -->
+  <link name="end_effector">
+    <xacro:cylinder_inertia_x mass="0.3" radius="0.035" length="0.04"/>
+    <visual>
+      <geometry><cylinder radius="0.035" length="0.04"/></geometry>
+      <origin xyz="0.02 0.0 0.0" rpy="0.0 ${pi/2} 0.0"/>
+      <material name="dark_gray"/>
+    </visual>
+    <collision>
+      <geometry><cylinder radius="0.035" length="0.04"/></geometry>
+      <origin xyz="0.02 0.0 0.0" rpy="0.0 ${pi/2} 0.0"/>
+    </collision>
+  </link>
+
+  <!-- Left Finger -->
+  <joint name="left_gripper_joint" type="revolute">
+    <origin xyz="0.04 0.025 0.0" rpy="0 0 0"/>
+    <parent link="end_effector"/>
+    <child link="left_gripper"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="0.0" upper="0.55" effort="20.0" velocity="1.0"/>
+  </joint>
+
+  <link name="left_gripper">
+    <xacro:box_inertia mass="0.08" x="0.07" y="0.01" z="0.02"/>
+    <visual>
+      <geometry><box size="0.07 0.01 0.02"/></geometry>
+      <origin xyz="0.035 0 0"/>
+      <material name="gray"/>
+    </visual>
+    <collision>
+      <geometry><box size="0.07 0.01 0.02"/></geometry>
+      <origin xyz="0.035 0 0"/>
+    </collision>
+  </link>
+
+  <!-- Right Finger (Mimic Joint) -->
+  <joint name="right_gripper_joint" type="revolute">
+    <origin xyz="0.04 -0.025 0.0" rpy="0 0 0"/>
+    <parent link="end_effector"/>
+    <child link="right_gripper"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-0.55" upper="0.0" effort="20.0" velocity="1.0"/>
+    <mimic joint="left_gripper_joint" multiplier="-1.0" offset="0.0"/>
+  </joint>
+
+  <link name="right_gripper">
+    <xacro:box_inertia mass="0.08" x="0.07" y="0.01" z="0.02"/>
+    <visual>
+      <geometry><box size="0.07 0.01 0.02"/></geometry>
+      <origin xyz="0.035 0 0"/>
+      <material name="gray"/>
+    </visual>
+    <collision>
+      <geometry><box size="0.07 0.01 0.02"/></geometry>
+      <origin xyz="0.035 0 0"/>
+    </collision>
+  </link>
+
+  <!-- ==================== ROS 2 CONTROL INTERFACES ==================== -->
+  <ros2_control name="GazeboSimSystem" type="system">
+    <hardware>
+      <plugin>gz_ros2_control/GazeboSimSystem</plugin>
+    </hardware>
+
+    <joint name="j1">
+      <command_interface name="position"/>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+    <joint name="j2">
+      <command_interface name="position"/>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+    <joint name="j3">
+      <command_interface name="position"/>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+    <joint name="j4">
+      <command_interface name="position"/>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+    <joint name="j5">
+      <command_interface name="position"/>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+    <joint name="j6">
+      <command_interface name="position"/>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+
+    <joint name="left_gripper_joint">
+      <command_interface name="position"/>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+
+    <joint name="right_gripper_joint">
+      <param name="mimic">left_gripper_joint</param>
+      <param name="multiplier">-1.0</param>
+      <command_interface name="position"/> 
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+  </ros2_control>
+
+  <!-- ==================== GAZEBO SURFACE PROPERTIES ==================== -->
+  <gazebo reference="left_gripper">
+    <mu1>10.0</mu1>
+    <mu2>10.0</mu2>
+    <kp>1000000.0</kp>
+    <kd>10.0</kd>
+    <minDepth>0.001</minDepth>
+    <maxVel>0.05</maxVel>
+  </gazebo>
+
+  <gazebo reference="right_gripper">
+    <mu1>10.0</mu1>
+    <mu2>10.0</mu2>
+    <kp>1000000.0</kp>
+    <kd>10.0</kd>
+    <minDepth>0.001</minDepth>
+    <maxVel>0.05</maxVel>
+  </gazebo>
+
+</robot>

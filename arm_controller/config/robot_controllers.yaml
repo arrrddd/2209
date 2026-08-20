@@ -1,0 +1,44 @@
+controller_manager:
+  ros__parameters:
+    update_rate: 30
+
+    arm_controller:
+      type: joint_trajectory_controller/JointTrajectoryController
+    gripper_controller:
+      type: joint_trajectory_controller/JointTrajectoryController
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+
+arm_controller:
+  ros__parameters:
+    joints:
+      - j1
+      - j2
+      - j3
+      - j4
+      - j5
+      - j6
+    command_interfaces:
+      - position
+    state_interfaces:
+      - position
+    gains:
+      j1: {p: 1000.0, i: 1.0, d: 50.0}
+      j2: {p: 1000.0, i: 1.0, d: 50.0}
+      j3: {p: 1000.0, i: 1.0, d: 50.0}
+      j4: {p: 500.0, i: 1.0, d: 20.0}
+      j5: {p: 500.0, i: 1.0, d: 20.0}
+      j6: {p: 500.0, i: 1.0, d: 20.0}
+    open_loop_control: true
+    allow_integration_in_goal_trajectories: true
+
+gripper_controller:
+  ros__parameters:
+    joints:
+      - left_gripper_joint
+    command_interfaces:
+      - position
+    state_interfaces:
+      - position
+    open_loop_control: true
+    allow_integration_in_goal_trajectories: true
