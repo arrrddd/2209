@@ -23,8 +23,8 @@
     <!-- Fully outstretched pose along +X -->
     <group_state name="home" group="arm">
         <joint name="j1" value="0.0"/>
-        <joint name="j2" value="0.0"/>
-        <joint name="j3" value="0.0"/>
+        <joint name="j2" value="-1.309"/>
+        <joint name="j3" value="2.443"/>
         <joint name="j4" value="0.0"/>
         <joint name="j5" value="0.0"/>
         <joint name="j6" value="0.0"/>
