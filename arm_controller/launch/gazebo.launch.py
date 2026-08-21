@@ -49,6 +49,9 @@ def generate_launch_description():
     rover_urdf_path = os.path.join(rover_description_dir, "urdf", "rover.urdf")
     rover_description_command = Command(["xacro ", rover_urdf_path])
 
+    payload_urdf_path = os.path.join(object_descriptions_dir, "urdf", "test_payload_usb_c.urdf")
+    payload_description_command = Command(["xacro ", payload_urdf_path])
+
     # Robot State Publisher Node for Arm (Standard base_link tree)
     robot_state_publisher_node = Node(
         package="robot_state_publisher",
@@ -146,6 +149,21 @@ def generate_launch_description():
         ],
     )
 
+    # Spawn Test Payload USB-C in Gazebo
+    spawn_payload_node = Node(
+        package="ros_gz_sim",
+        executable="create",
+        name="spawn_test_payload_usb_c",
+        output="screen",
+        arguments=[
+            "-string", payload_description_command,
+            "-name", "test_payload_usb_c",
+            "-x", "0.5",
+            "-y", "0.0",
+            "-z", "0.46"
+        ],
+    )
+
     # ROS 2 Controller Spawners with extended timeout
     joint_state_broadcaster_spawner = Node(
         package="controller_manager",
@@ -167,16 +185,6 @@ def generate_launch_description():
         arguments=["gripper_controller", "--controller-manager", "/controller_manager", "--controller-manager-timeout", "30"],
         output="screen",
     )
-
-    # Sensor Centering Controller Node
-    hall_sensor_centering_node = Node(
-        package="arm_controller",
-        executable="hall_sensor_centering_node",
-        name="hall_sensor_centering_node",
-        output="screen",
-        parameters=[{"use_sim_time": use_sim_time}],
-    )
-
     # Event Handlers to sequence controller loading after robot spawning
     load_jsb_event = RegisterEventHandler(
         event_handler=OnProcessExit(
@@ -191,7 +199,6 @@ def generate_launch_description():
             on_exit=[
                 arm_controller_spawner,
                 gripper_controller_spawner,
-                hall_sensor_centering_node,
             ],
         )
     )
@@ -217,6 +224,7 @@ def generate_launch_description():
         spawn_arm_node,
         spawn_landing_platform_node,
         spawn_rover_node,
+        spawn_payload_node,
         load_jsb_event,
         load_controllers_event,
         clock_bridge_node,

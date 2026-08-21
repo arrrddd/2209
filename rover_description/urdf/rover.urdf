@@ -12,7 +12,7 @@
     <color rgba="0.05 0.05 0.05 1.0"/>
   </material>
   <material name="cylinder_gray">
-    <color rgba="0.4 0.4 0.4 1.0"/>
+    <color rgba="0.5 0.5 0.5 1.0"/>
   </material>
 
   <!-- Base Footprint -->
@@ -25,6 +25,7 @@
   </joint>
 
   <!-- Base Link (Box Chassis) -->
+  <!-- Top surface is at Z = 0.15 + (0.2 / 2) = 0.25 m -->
   <link name="base_link">
     <inertial>
       <origin xyz="0 0 0.15" rpy="0 0 0"/>
@@ -46,35 +47,44 @@
     </collision>
   </link>
 
-  <!-- Central Cylinder in the Middle of Top Surface -->
+  <!-- Central Dock Cylinder (Mesh with USB-C Female Cutout) -->
   <link name="center_cylinder">
     <inertial>
-      <origin xyz="0 0 0" rpy="0 0 0"/>
-      <mass value="1.0"/>
-      <inertia ixx="0.00093" ixy="0.0" ixz="0.0" iyy="0.00093" iyz="0.0" izz="0.0008"/>
+      <origin xyz="0 0 0.0075" rpy="0 0 0"/>
+      <mass value="0.35"/>
+      <inertia ixx="0.00022" ixy="0.0" ixz="0.0" iyy="0.00022" iyz="0.0" izz="0.00043"/>
     </inertial>
     <visual>
-      <origin xyz="0 0 -0.02" rpy="0 0 0"/>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
       <geometry>
-        <cylinder radius="0.08" length="0.04"/>
+        <mesh filename="package://rover_description/meshes/dock_cylinder.stl"/>
       </geometry>
       <material name="cylinder_gray"/>
     </visual>
     <collision>
-      <origin xyz="0 0 -0.02" rpy="0 0 0"/>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
       <geometry>
-        <cylinder radius="0.08" length="0.04"/>
+        <mesh filename="package://rover_description/meshes/dock_cylinder.stl"/>
       </geometry>
     </collision>
   </link>
 
+  <!-- Mounted flush on the chassis top plate (Z = 0.25 m) -->
   <joint name="center_cylinder_joint" type="fixed">
-    <origin xyz="0.0 0.0 0.29" rpy="0 0 0"/>
+    <origin xyz="0.0 0.0 0.25" rpy="0 0 0"/>
     <parent link="base_link"/>
     <child link="center_cylinder"/>
   </joint>
 
-  <!-- Macro for Cylindrical Wheels with High Rotation Resistance & Friction -->
+  <!-- Dock Socket Reference Frame (Top Center of the Receptacle Pocket) -->
+  <link name="dock_socket_link"/>
+  <joint name="dock_socket_joint" type="fixed">
+    <origin xyz="0.0 0.0 0.015" rpy="0 0 0"/>
+    <parent link="center_cylinder"/>
+    <child link="dock_socket_link"/>
+  </joint>
+
+  <!-- Macro for Wheels -->
   <xacro:macro name="wheel" params="prefix x_reflect y_reflect">
     <link name="${prefix}_wheel">
       <inertial>
@@ -97,7 +107,6 @@
       </collision>
     </link>
 
-    <!-- Wheel Joint with high rotational damping & static friction -->
     <joint name="${prefix}_wheel_joint" type="revolute">
       <origin xyz="${x_reflect * 0.25} ${y_reflect * 0.28} 0.1" rpy="0 0 0"/>
       <parent link="base_link"/>
@@ -107,7 +116,6 @@
       <dynamics damping="50.0" friction="100.0"/>
     </joint>
 
-    <!-- Gazebo surface contact friction properties -->
     <gazebo reference="${prefix}_wheel">
       <mu1>100.0</mu1>
       <mu2>100.0</mu2>
@@ -122,7 +130,7 @@
   <xacro:wheel prefix="rear_left" x_reflect="-1" y_reflect="1"/>
   <xacro:wheel prefix="rear_right" x_reflect="-1" y_reflect="-1"/>
 
-  <!-- Macro for Hall Effect Sensors Near Center -->
+  <!-- Macro for 4 Array Sensors Around the Dock -->
   <xacro:macro name="hall_sensor" params="prefix x_reflect y_reflect">
     <link name="hall_sensor_${prefix}">
       <visual>
@@ -147,7 +155,7 @@
     </joint>
   </xacro:macro>
 
-  <!-- 4 Hall Effect Sensors placed near the center in a rectangular layout -->
+  <!-- 4 Sensors (±80 mm in X, ±60 mm in Y) -->
   <xacro:hall_sensor prefix="front_left" x_reflect="1" y_reflect="1"/>
   <xacro:hall_sensor prefix="front_right" x_reflect="1" y_reflect="-1"/>
   <xacro:hall_sensor prefix="rear_left" x_reflect="-1" y_reflect="1"/>
