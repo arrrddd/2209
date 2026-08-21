@@ -5,6 +5,7 @@ os.environ["LC_ALL"] = "en_US.UTF-8"
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, RegisterEventHandler, SetEnvironmentVariable
 from launch.event_handlers import OnProcessExit
+from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import Command, LaunchConfiguration
 from launch_ros.actions import Node
@@ -22,6 +23,7 @@ def generate_launch_description():
     # Launch Configurations
     use_sim_time = LaunchConfiguration("use_sim_time")
     world = LaunchConfiguration("world")
+    gui = LaunchConfiguration("gui")
 
     # Launch Arguments
     use_sim_time_arg = DeclareLaunchArgument(
@@ -37,6 +39,12 @@ def generate_launch_description():
         "world",
         default_value=default_world_path,
         description="Path to the Gazebo world file"
+    )
+
+    gui_arg = DeclareLaunchArgument(
+        "gui",
+        default_value="true",
+        description="Launch joint_state_publisher_gui sliders if true"
     )
 
     # Robot Descriptions (XACRO command evaluations)
@@ -211,11 +219,40 @@ def generate_launch_description():
         output="screen",
     )
 
+    # Joint State Publisher GUI Node (Remapped to publish to /gui_joint_states)
+    joint_state_publisher_gui_node = Node(
+        package="joint_state_publisher_gui",
+        executable="joint_state_publisher_gui",
+        name="joint_state_publisher_gui",
+        output="screen",
+        parameters=[
+            {"robot_description": ParameterValue(arm_description_command, value_type=str)},
+            {"use_sim_time": use_sim_time}
+        ],
+        remappings=[
+            ("/joint_states", "/gui_joint_states")
+        ],
+        condition=IfCondition(gui)
+    )
+
+    # GUI Trajectory Bridge Node (Translates GUI sliders to JointTrajectory controller commands for Gazebo)
+    gui_trajectory_bridge_node = Node(
+        package="arm_controller",
+        executable="gui_trajectory_bridge",
+        name="gui_trajectory_bridge",
+        output="screen",
+        parameters=[
+            {"use_sim_time": use_sim_time}
+        ],
+        condition=IfCondition(gui)
+    )
+
     return LaunchDescription([
         SetEnvironmentVariable(name="LC_NUMERIC", value="en_US.UTF-8"),
         SetEnvironmentVariable(name="LC_ALL", value="en_US.UTF-8"),
         use_sim_time_arg,
         world_arg,
+        gui_arg,
         robot_state_publisher_node,
         rover_state_publisher_node,
         arm_base_tf_node,
@@ -228,4 +265,6 @@ def generate_launch_description():
         load_jsb_event,
         load_controllers_event,
         clock_bridge_node,
+        joint_state_publisher_gui_node,
+        gui_trajectory_bridge_node,
     ])

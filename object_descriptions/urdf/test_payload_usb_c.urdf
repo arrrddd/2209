@@ -1,21 +1,30 @@
 <?xml version="1.0"?>
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="test_payload_usb_c">
 
-  <!-- Base Link -->
+  <material name="payload_red">
+    <color rgba="0.8 0.2 0.2 1.0"/>
+  </material>
+
+  <material name="handle_gray">
+    <color rgba="0.3 0.3 0.3 1.0"/>
+  </material>
+
+  <!-- Base Link (Payload Body & Mating Interface) -->
   <link name="base_link">
     <inertial>
-      <origin xyz="0 0 0.015" rpy="0 0 0"/>
-      <mass value="0.1"/>
-      <inertia ixx="0.0001" ixy="0.0" ixz="0.0" iyy="0.0001" iyz="0.0" izz="0.0001"/>
+      <!-- Center of mass shifted up to match the tall handle -->
+      <origin xyz="0 0 0.038" rpy="0 0 0"/>
+      <mass value="0.20"/>
+      <inertia ixx="0.0003" ixy="0.0" ixz="0.0" iyy="0.0003" iyz="0.0" izz="0.0002"/>
     </inertial>
+
+    <!-- Main Payload Mesh -->
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0"/>
       <geometry>
         <mesh filename="package://object_descriptions/meshes/test_payload_usb_c.stl" scale="1 1 1"/>
       </geometry>
-      <material name="payload_red">
-        <color rgba="0.8 0.2 0.2 1.0"/>
-      </material>
+      <material name="payload_red"/>
     </visual>
     <collision>
       <origin xyz="0 0 0" rpy="0 0 0"/>
@@ -23,6 +32,59 @@
         <mesh filename="package://object_descriptions/meshes/test_payload_usb_c.stl" scale="1 1 1"/>
       </geometry>
     </collision>
+
+    <!-- Handle Left Upright (Z: 0.030 to 0.075 | Span: 45mm tall) -->
+    <visual>
+      <origin xyz="-0.024 0 0.0525" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.010 0.015 0.045"/>
+      </geometry>
+      <material name="handle_gray"/>
+    </visual>
+    <collision>
+      <origin xyz="-0.024 0 0.0525" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.010 0.015 0.045"/>
+      </geometry>
+    </collision>
+
+    <!-- Handle Right Upright (Z: 0.030 to 0.075 | Span: 45mm tall) -->
+    <visual>
+      <origin xyz="0.024 0 0.0525" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.010 0.015 0.045"/>
+      </geometry>
+      <material name="handle_gray"/>
+    </visual>
+    <collision>
+      <origin xyz="0.024 0 0.0525" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.010 0.015 0.045"/>
+      </geometry>
+    </collision>
+
+    <!-- Handle Top Crossbar (Z: 0.075 to 0.087 | Length: 58mm) -->
+    <visual>
+      <origin xyz="0 0 0.081" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.058 0.015 0.012"/>
+      </geometry>
+      <material name="handle_gray"/>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0.081" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.058 0.015 0.012"/>
+      </geometry>
+    </collision>
   </link>
+
+  <!-- Grasp Target Frame (Dead center of the massive 38mm x 45mm window) -->
+  <link name="grasp_target_link"/>
+  <joint name="grasp_target_joint" type="fixed">
+    <origin xyz="0.0 0.0 0.0525" rpy="0 0 0"/>
+    <parent link="base_link"/>
+    <child link="grasp_target_link"/>
+  </joint>
 
 </robot>
