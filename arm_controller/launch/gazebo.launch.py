@@ -3,9 +3,10 @@ os.environ["LC_NUMERIC"] = "en_US.UTF-8"
 os.environ["LC_ALL"] = "en_US.UTF-8"
 
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, SetEnvironmentVariable
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, RegisterEventHandler, SetEnvironmentVariable
+from launch.event_handlers import OnProcessExit
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution
+from launch.substitutions import Command, LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 from ament_index_python.packages import get_package_share_directory
@@ -40,9 +41,7 @@ def generate_launch_description():
 
     # Robot Descriptions (XACRO command evaluations)
     arm_urdf_path = os.path.join(arm_description_dir, "urdf", "arm.urdf.xacro")
-    arm_description_xml = ParameterValue(
-        Command(["xacro ", arm_urdf_path]), value_type=str
-    )
+    arm_description_command = Command(["xacro ", arm_urdf_path])
 
     platform_urdf_path = os.path.join(object_descriptions_dir, "urdf", "landing_platform.urdf")
     platform_description_command = Command(["xacro ", platform_urdf_path])
@@ -50,26 +49,55 @@ def generate_launch_description():
     rover_urdf_path = os.path.join(rover_description_dir, "urdf", "rover.urdf")
     rover_description_command = Command(["xacro ", rover_urdf_path])
 
-    # Robot State Publisher Node for Arm
+    # Robot State Publisher Node for Arm (Standard base_link tree)
     robot_state_publisher_node = Node(
         package="robot_state_publisher",
         executable="robot_state_publisher",
         name="robot_state_publisher",
         output="screen",
         parameters=[
-            {"robot_description": arm_description_xml},
+            {"robot_description": ParameterValue(arm_description_command, value_type=str)},
             {"use_sim_time": use_sim_time},
             {"publish_robot_description": True}
         ],
     )
 
-    # Gazebo Sim Launch
+    # Robot State Publisher Node for Rover (Namespaced with rover/ frame prefix for non-conflicting TF tree)
+    rover_state_publisher_node = Node(
+        package="robot_state_publisher",
+        executable="robot_state_publisher",
+        name="rover_state_publisher",
+        namespace="rover",
+        output="screen",
+        parameters=[
+            {"robot_description": ParameterValue(rover_description_command, value_type=str)},
+            {"use_sim_time": use_sim_time},
+            {"frame_prefix": "rover/"}
+        ],
+    )
+
+    # Static Transforms connecting world frame to arm base_link and rover rover/base_footprint
+    arm_base_tf_node = Node(
+        package="tf2_ros",
+        executable="static_transform_publisher",
+        name="arm_base_tf_publisher",
+        arguments=["0.16", "1.03", "0.45", "0", "0", "0", "world", "base_link"],
+    )
+
+    rover_base_tf_node = Node(
+        package="tf2_ros",
+        executable="static_transform_publisher",
+        name="rover_base_tf_publisher",
+        arguments=["0.60", "0.00", "0.45", "0", "0", "0", "world", "rover/base_footprint"],
+    )
+
+    # Gazebo Sim Launch (Force unpaused mode -r)
     gz_sim_launch = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             os.path.join(ros_gz_sim_dir, "launch", "gz_sim.launch.py")
         ),
         launch_arguments={
-            "gz_args": PathJoinSubstitution(["-r ", world])
+            "gz_args": [world, " -r"]
         }.items(),
     )
 
@@ -80,7 +108,7 @@ def generate_launch_description():
         name="spawn_arm",
         output="screen",
         arguments=[
-            "-topic", "robot_description",
+            "-string", arm_description_command,
             "-name", "arm",
             "-x", "0.16",
             "-y", "1.03",
@@ -112,32 +140,60 @@ def generate_launch_description():
         arguments=[
             "-string", rover_description_command,
             "-name", "rover",
-            "-x", "0.0",
-            "-y", "0.0",
-            "-z", "0.0"
+            "-x", "0.60",
+            "-y", "0.00",
+            "-z", "0.45"
         ],
     )
 
-    # ROS 2 Controller Spawners
+    # ROS 2 Controller Spawners with extended timeout
     joint_state_broadcaster_spawner = Node(
         package="controller_manager",
         executable="spawner",
-        arguments=["joint_state_broadcaster", "--controller-manager", "/controller_manager"],
+        arguments=["joint_state_broadcaster", "--controller-manager", "/controller_manager", "--controller-manager-timeout", "30"],
         output="screen",
     )
 
     arm_controller_spawner = Node(
         package="controller_manager",
         executable="spawner",
-        arguments=["arm_controller", "--controller-manager", "/controller_manager"],
+        arguments=["arm_controller", "--controller-manager", "/controller_manager", "--controller-manager-timeout", "30"],
         output="screen",
     )
 
     gripper_controller_spawner = Node(
         package="controller_manager",
         executable="spawner",
-        arguments=["gripper_controller", "--controller-manager", "/controller_manager"],
+        arguments=["gripper_controller", "--controller-manager", "/controller_manager", "--controller-manager-timeout", "30"],
         output="screen",
+    )
+
+    # Sensor Centering Controller Node
+    hall_sensor_centering_node = Node(
+        package="arm_controller",
+        executable="hall_sensor_centering_node",
+        name="hall_sensor_centering_node",
+        output="screen",
+        parameters=[{"use_sim_time": use_sim_time}],
+    )
+
+    # Event Handlers to sequence controller loading after robot spawning
+    load_jsb_event = RegisterEventHandler(
+        event_handler=OnProcessExit(
+            target_action=spawn_arm_node,
+            on_exit=[joint_state_broadcaster_spawner],
+        )
+    )
+
+    load_controllers_event = RegisterEventHandler(
+        event_handler=OnProcessExit(
+            target_action=joint_state_broadcaster_spawner,
+            on_exit=[
+                arm_controller_spawner,
+                gripper_controller_spawner,
+                hall_sensor_centering_node,
+            ],
+        )
     )
 
     # ROS-Gazebo Clock Bridge
@@ -154,12 +210,14 @@ def generate_launch_description():
         use_sim_time_arg,
         world_arg,
         robot_state_publisher_node,
+        rover_state_publisher_node,
+        arm_base_tf_node,
+        rover_base_tf_node,
         gz_sim_launch,
         spawn_arm_node,
         spawn_landing_platform_node,
         spawn_rover_node,
-        joint_state_broadcaster_spawner,
-        arm_controller_spawner,
-        gripper_controller_spawner,
+        load_jsb_event,
+        load_controllers_event,
         clock_bridge_node,
     ])

@@ -1,6 +1,11 @@
 <?xml version="1.0"?>
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="landing_platform">
 
+  <!-- Gazebo Static Flag (Immune to gravity & physical movement) -->
+  <gazebo>
+    <static>true</static>
+  </gazebo>
+
   <!-- Base Footprint -->
   <link name="base_footprint"/>
 

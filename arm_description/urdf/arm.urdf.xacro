@@ -112,25 +112,25 @@
   </joint>
 
   <link name="l2">
-    <xacro:cylinder_inertia_x mass="2.5" radius="0.04" length="0.30"/>
+    <xacro:cylinder_inertia_x mass="2.5" radius="0.04" length="0.60"/>
     <visual>
       <geometry><sphere radius="0.045"/></geometry>
       <material name="gray"/> 
     </visual>
     <visual>
-      <geometry><cylinder radius="0.035" length="0.30"/></geometry>
-      <origin xyz="0.15 0.0 0.0" rpy="0.0 ${pi/2} 0.0"/>
+      <geometry><cylinder radius="0.035" length="0.60"/></geometry>
+      <origin xyz="0.30 0.0 0.0" rpy="0.0 ${pi/2} 0.0"/>
       <material name="silver"/>
     </visual>
     <collision>
-      <geometry><cylinder radius="0.035" length="0.30"/></geometry>
-      <origin xyz="0.15 0.0 0.0" rpy="0.0 ${pi/2} 0.0"/>
+      <geometry><cylinder radius="0.035" length="0.60"/></geometry>
+      <origin xyz="0.30 0.0 0.0" rpy="0.0 ${pi/2} 0.0"/>
     </collision>
   </link>
 
   <!-- J3: Elbow Pitch (Y-axis) -->
   <joint name="j3" type="revolute">
-    <origin xyz="0.30 0.0 0.0" rpy="0.0 0.0 0.0"/>
+    <origin xyz="0.60 0.0 0.0" rpy="0.0 0.0 0.0"/>
     <parent link="l2"/>
     <child link="l3"/>
     <axis xyz="0.0 1.0 0.0"/>
@@ -138,26 +138,26 @@
   </joint>
 
   <link name="l3">
-    <xacro:cylinder_inertia_x mass="1.8" radius="0.035" length="0.28"/>
+    <xacro:cylinder_inertia_x mass="1.8" radius="0.035" length="0.56"/>
     <visual>
       <geometry><sphere radius="0.04"/></geometry>
       <material name="gray"/> 
     </visual>
     <visual>
-      <geometry><cylinder radius="0.03" length="0.28"/></geometry>
-      <origin xyz="0.14 0.0 0.0" rpy="0.0 ${pi/2} 0.0"/>
+      <geometry><cylinder radius="0.03" length="0.56"/></geometry>
+      <origin xyz="0.28 0.0 0.0" rpy="0.0 ${pi/2} 0.0"/>
       <material name="silver"/>
     </visual>
     <collision>
-      <geometry><cylinder radius="0.03" length="0.28"/></geometry>
-      <origin xyz="0.14 0.0 0.0" rpy="0.0 ${pi/2} 0.0"/>
+      <geometry><cylinder radius="0.03" length="0.56"/></geometry>
+      <origin xyz="0.28 0.0 0.0" rpy="0.0 ${pi/2} 0.0"/>
     </collision>
   </link>
 
   <!-- ==================== SPHERICAL WRIST (J4, J5, J6) ==================== -->
   <!-- J4: Forearm Roll (X-axis) -->
   <joint name="j4" type="revolute">
-    <origin xyz="0.28 0.0 0.0" rpy="0.0 0.0 0.0"/>
+    <origin xyz="0.56 0.0 0.0" rpy="0.0 0.0 0.0"/>
     <parent link="l3"/>
     <child link="l4"/>
     <axis xyz="1.0 0.0 0.0"/>
@@ -209,12 +209,12 @@
     <xacro:cylinder_inertia_x mass="0.3" radius="0.035" length="0.04"/>
     <visual>
       <geometry><cylinder radius="0.035" length="0.04"/></geometry>
-      <origin xyz="0.02 0.0 0.0" rpy="0.0 ${pi/2} 0.0"/>
+      <origin xyz="0.01 0.0 0.0" rpy="0.0 ${pi/2} 0.0"/>
       <material name="dark_gray"/>
     </visual>
     <collision>
       <geometry><cylinder radius="0.035" length="0.04"/></geometry>
-      <origin xyz="0.02 0.0 0.0" rpy="0.0 ${pi/2} 0.0"/>
+      <origin xyz="0.01 0.0 0.0" rpy="0.0 ${pi/2} 0.0"/>
     </collision>
   </link>
 
@@ -309,7 +309,6 @@
     <joint name="right_gripper_joint">
       <param name="mimic">left_gripper_joint</param>
       <param name="multiplier">-1.0</param>
-      <command_interface name="position"/> 
       <state_interface name="position"/>
       <state_interface name="velocity"/>
     </joint>

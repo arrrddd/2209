@@ -28,6 +28,7 @@ setup(
     },
     entry_points={
         'console_scripts': [
+            'hall_sensor_centering_node = arm_controller.hall_sensor_centering_node:main',
         ],
     },
 )

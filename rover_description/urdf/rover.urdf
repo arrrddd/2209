@@ -1,38 +1,156 @@
 <?xml version="1.0"?>
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="rover">
 
+  <!-- Materials -->
+  <material name="chassis_color">
+    <color rgba="0.2 0.4 0.6 1.0"/>
+  </material>
+  <material name="wheel_color">
+    <color rgba="0.1 0.1 0.1 1.0"/>
+  </material>
+  <material name="sensor_black">
+    <color rgba="0.05 0.05 0.05 1.0"/>
+  </material>
+  <material name="cylinder_gray">
+    <color rgba="0.4 0.4 0.4 1.0"/>
+  </material>
+
   <!-- Base Footprint -->
   <link name="base_footprint"/>
 
-  <!-- Fixed Joint connecting Base Footprint to Base Link -->
   <joint name="base_footprint_joint" type="fixed">
     <origin xyz="0 0 0" rpy="0 0 0"/>
     <parent link="base_footprint"/>
     <child link="base_link"/>
   </joint>
 
-  <!-- Base Link -->
+  <!-- Base Link (Box Chassis) -->
   <link name="base_link">
     <inertial>
-      <origin xyz="0 0 0" rpy="0 0 0"/>
-      <mass value="50.0"/>
-      <inertia ixx="2.0" ixy="0.0" ixz="0.0" iyy="2.0" iyz="0.0" izz="2.0"/>
+      <origin xyz="0 0 0.15" rpy="0 0 0"/>
+      <mass value="40.0"/>
+      <inertia ixx="0.967" ixy="0.0" ixz="0.0" iyy="2.267" iyz="0.0" izz="2.967"/>
     </inertial>
     <visual>
-      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <origin xyz="0 0 0.15" rpy="0 0 0"/>
       <geometry>
-        <mesh filename="package://rover_description/meshes/rover.stl" scale="0.01 0.01 0.01"/>
+        <box size="0.8 0.5 0.2"/>
       </geometry>
-      <material name="rover_material">
-        <color rgba="0.3 0.3 0.3 1.0"/>
-      </material>
+      <material name="chassis_color"/>
     </visual>
     <collision>
-      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <origin xyz="0 0 0.15" rpy="0 0 0"/>
       <geometry>
-        <mesh filename="package://rover_description/meshes/rover.stl" scale="0.01 0.01 0.01"/>
+        <box size="0.8 0.5 0.2"/>
       </geometry>
     </collision>
   </link>
+
+  <!-- Central Cylinder in the Middle of Top Surface -->
+  <link name="center_cylinder">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <mass value="1.0"/>
+      <inertia ixx="0.00093" ixy="0.0" ixz="0.0" iyy="0.00093" iyz="0.0" izz="0.0008"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 -0.02" rpy="0 0 0"/>
+      <geometry>
+        <cylinder radius="0.08" length="0.04"/>
+      </geometry>
+      <material name="cylinder_gray"/>
+    </visual>
+    <collision>
+      <origin xyz="0 0 -0.02" rpy="0 0 0"/>
+      <geometry>
+        <cylinder radius="0.08" length="0.04"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <joint name="center_cylinder_joint" type="fixed">
+    <origin xyz="0.0 0.0 0.29" rpy="0 0 0"/>
+    <parent link="base_link"/>
+    <child link="center_cylinder"/>
+  </joint>
+
+  <!-- Macro for Cylindrical Wheels with High Rotation Resistance & Friction -->
+  <xacro:macro name="wheel" params="prefix x_reflect y_reflect">
+    <link name="${prefix}_wheel">
+      <inertial>
+        <origin xyz="0 0 0" rpy="${pi/2} 0 0"/>
+        <mass value="2.5"/>
+        <inertia ixx="0.00677" ixy="0.0" ixz="0.0" iyy="0.0125" iyz="0.0" izz="0.00677"/>
+      </inertial>
+      <visual>
+        <origin xyz="0 0 0" rpy="${pi/2} 0 0"/>
+        <geometry>
+          <cylinder radius="0.1" length="0.05"/>
+        </geometry>
+        <material name="wheel_color"/>
+      </visual>
+      <collision>
+        <origin xyz="0 0 0" rpy="${pi/2} 0 0"/>
+        <geometry>
+          <cylinder radius="0.1" length="0.05"/>
+        </geometry>
+      </collision>
+    </link>
+
+    <!-- Wheel Joint with high rotational damping & static friction -->
+    <joint name="${prefix}_wheel_joint" type="revolute">
+      <origin xyz="${x_reflect * 0.25} ${y_reflect * 0.28} 0.1" rpy="0 0 0"/>
+      <parent link="base_link"/>
+      <child link="${prefix}_wheel"/>
+      <axis xyz="0 1 0"/>
+      <limit lower="-3.14" upper="3.14" effort="1000.0" velocity="0.0"/>
+      <dynamics damping="50.0" friction="100.0"/>
+    </joint>
+
+    <!-- Gazebo surface contact friction properties -->
+    <gazebo reference="${prefix}_wheel">
+      <mu1>100.0</mu1>
+      <mu2>100.0</mu2>
+      <kp>1000000.0</kp>
+      <kd>100.0</kd>
+    </gazebo>
+  </xacro:macro>
+
+  <!-- 4 Wheels -->
+  <xacro:wheel prefix="front_left" x_reflect="1" y_reflect="1"/>
+  <xacro:wheel prefix="front_right" x_reflect="1" y_reflect="-1"/>
+  <xacro:wheel prefix="rear_left" x_reflect="-1" y_reflect="1"/>
+  <xacro:wheel prefix="rear_right" x_reflect="-1" y_reflect="-1"/>
+
+  <!-- Macro for Hall Effect Sensors Near Center -->
+  <xacro:macro name="hall_sensor" params="prefix x_reflect y_reflect">
+    <link name="hall_sensor_${prefix}">
+      <visual>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <cylinder radius="0.008" length="0.005"/>
+        </geometry>
+        <material name="sensor_black"/>
+      </visual>
+      <collision>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <cylinder radius="0.008" length="0.005"/>
+        </geometry>
+      </collision>
+    </link>
+
+    <joint name="hall_sensor_${prefix}_joint" type="fixed">
+      <origin xyz="${x_reflect * 0.08} ${y_reflect * 0.06} 0.2525" rpy="0 0 0"/>
+      <parent link="base_link"/>
+      <child link="hall_sensor_${prefix}"/>
+    </joint>
+  </xacro:macro>
+
+  <!-- 4 Hall Effect Sensors placed near the center in a rectangular layout -->
+  <xacro:hall_sensor prefix="front_left" x_reflect="1" y_reflect="1"/>
+  <xacro:hall_sensor prefix="front_right" x_reflect="1" y_reflect="-1"/>
+  <xacro:hall_sensor prefix="rear_left" x_reflect="-1" y_reflect="1"/>
+  <xacro:hall_sensor prefix="rear_right" x_reflect="-1" y_reflect="-1"/>
 
 </robot>
