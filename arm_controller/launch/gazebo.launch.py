@@ -54,7 +54,7 @@ def generate_launch_description():
     platform_urdf_path = os.path.join(object_descriptions_dir, "urdf", "landing_platform.urdf")
     platform_description_command = Command(["xacro ", platform_urdf_path])
 
-    rover_urdf_path = os.path.join(rover_description_dir, "urdf", "rover.urdf")
+    rover_urdf_path = os.path.join(rover_description_dir, "urdf", "rover.urdf.xacro")
     rover_description_command = Command(["xacro ", rover_urdf_path])
 
     payload_urdf_path = os.path.join(object_descriptions_dir, "urdf", "test_payload_usb_c.urdf")
@@ -166,8 +166,8 @@ def generate_launch_description():
         arguments=[
             "-string", payload_description_command,
             "-name", "test_payload_usb_c",
-            "-x", "0.5",
-            "-y", "0.0",
+            "-x", "-0.22",
+            "-y", "0.37",
             "-z", "0.46"
         ],
     )

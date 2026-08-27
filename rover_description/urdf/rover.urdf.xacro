@@ -149,7 +149,7 @@
     </link>
 
     <joint name="hall_sensor_${prefix}_joint" type="fixed">
-      <origin xyz="${x_reflect * 0.08} ${y_reflect * 0.06} 0.2525" rpy="0 0 0"/>
+      <origin xyz="${x_reflect * 0.023} ${y_reflect * 0.023} 0.2625" rpy="0 0 0"/>
       <parent link="base_link"/>
       <child link="hall_sensor_${prefix}"/>
     </joint>

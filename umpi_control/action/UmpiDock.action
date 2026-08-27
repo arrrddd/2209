@@ -1,0 +1,64 @@
+# ==============================================================================
+# GOAL
+# ==============================================================================
+uint8 CMD_DOCK              = 0
+uint8 CMD_UNDOCK            = 1
+uint8 CMD_ABORT_AND_RETRACT = 2
+uint8 CMD_FORCE_LOCK        = 3
+
+uint8 command
+string payload_id
+
+# Configurable Timeout Deadlines (in seconds)
+float32 timeout_alignment_sec      # Max time allowed to achieve 4-sensor signal parity
+float32 timeout_latch_travel_sec   # Max travel time for sliding pins before declaring stall
+float32 timeout_usb_handshake_sec  # Max wait time for USB data/power confirmation
+
+# Alignment Criteria
+float32 min_signal_threshold       # Minimum normalized signal strength (e.g., 0.85 = 85%)
+float32 max_tilt_disparity         # Max allowed delta between highest & lowest sensor signal (e.g. 0.15)
+
+---
+# ==============================================================================
+# RESULT
+# ==============================================================================
+bool success
+
+# State & Error Enums
+uint8 ERR_NONE                       = 0
+uint8 ERR_TIMEOUT_ALIGNMENT          = 1
+uint8 ERR_TIMEOUT_LATCH_TRAVEL       = 2
+uint8 ERR_TIMEOUT_USB_HANDSHAKE      = 3
+uint8 ERR_ALIGNMENT_LOST_MID_LATCH   = 4
+uint8 ERR_MECHANICAL_STALL           = 5
+uint8 ERR_ABORT_REQUESTED            = 6
+
+uint8 error_code
+string message
+float32 total_duration_sec
+
+---
+# ==============================================================================
+# FEEDBACK
+# ==============================================================================
+# Execution Phase Enums
+uint8 STATE_IDLE                     = 0
+uint8 STATE_WAITING_FOR_ALIGNMENT    = 1
+uint8 STATE_ENGAGING_LATCH           = 2
+uint8 STATE_VERIFYING_USB            = 3
+uint8 STATE_RETRACTING_LATCH         = 4
+uint8 STATE_COMPLETED                = 5
+uint8 STATE_FAULT_RECOVERY           = 6
+
+uint8 current_state
+float32 progress_percentage          # 0.0 to 100.0 %
+
+# Per-Sensor Real-Time Signal Strengths (Normalized 0.0 = Far, 1.0 = Seated)
+# Index mapping: 0: Front-Left, 1: Front-Right, 2: Rear-Left, 3: Rear-Right
+float32[4] sensor_strengths
+bool[4] sensor_contact_flags
+
+# Mechanism Telemetry
+float32 pin_stroke_m                 # Current prismatic position in meters (0.0 to 0.008)
+bool usb_link_detected               # USB physical contact / data link confirmation
+float32 state_elapsed_time_sec       # Time spent in current phase (for watchdog monitoring)
