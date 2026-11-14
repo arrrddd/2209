@@ -211,11 +211,14 @@ def generate_launch_description():
         )
     )
 
-    # ROS-Gazebo Clock Bridge
-    clock_bridge_node = Node(
+    # ROS-Gazebo Parameter Bridge (Clock and World Poses)
+    gz_bridge_node = Node(
         package="ros_gz_bridge",
         executable="parameter_bridge",
-        arguments=["/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock"],
+        arguments=[
+            "/clock@rosgraph_msgs/msg/Clock[ignition.msgs.Clock",
+            "/world/landing_platform_world/pose/info@tf2_msgs/msg/TFMessage[ignition.msgs.Pose_V",
+        ],
         output="screen",
     )
 
@@ -247,6 +250,17 @@ def generate_launch_description():
         condition=IfCondition(gui)
     )
 
+    # Hall Sensor & USB Proximity Simulator Node
+    hall_sensor_simulator_node = Node(
+        package="arm_controller",
+        executable="hall_sensor_simulator_node",
+        name="hall_sensor_simulator",
+        output="screen",
+        parameters=[
+            {"use_sim_time": use_sim_time}
+        ],
+    )
+
     return LaunchDescription([
         SetEnvironmentVariable(name="LC_NUMERIC", value="en_US.UTF-8"),
         SetEnvironmentVariable(name="LC_ALL", value="en_US.UTF-8"),
@@ -264,7 +278,8 @@ def generate_launch_description():
         spawn_payload_node,
         load_jsb_event,
         load_controllers_event,
-        clock_bridge_node,
+        gz_bridge_node,
         joint_state_publisher_gui_node,
         gui_trajectory_bridge_node,
+        hall_sensor_simulator_node,
     ])

@@ -28,8 +28,8 @@ setup(
     },
     entry_points={
         'console_scripts': [
-            'hall_sensor_centering_node = arm_controller.hall_sensor_centering_node:main',
             'gui_trajectory_bridge = arm_controller.gui_trajectory_bridge:main',
+            'hall_sensor_simulator_node = arm_controller.hall_sensor_simulator_node:main',
         ],
     },
 )

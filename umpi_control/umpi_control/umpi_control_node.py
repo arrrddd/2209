@@ -53,20 +53,34 @@ class UMPIControlNode(Node):
         )
 
         # 3. Joint States (Real-time feedback of latch pin travel)
+        self.declare_parameter('joint_states_topic', '/rover/joint_states')
+        self.declare_parameter('latch_command_topic', '/rover/latch_controller/commands')
+
+        joint_states_topic = self.get_parameter('joint_states_topic').get_parameter_value().string_value
+        latch_command_topic = self.get_parameter('latch_command_topic').get_parameter_value().string_value
+
         self.sub_joints = self.create_subscription(
             JointState,
-            '/joint_states',
+            joint_states_topic,
             self._joint_state_cb,
             10,
             callback_group=self.cb_group
         )
+        if joint_states_topic != '/joint_states':
+            self.sub_joints_fallback = self.create_subscription(
+                JointState,
+                '/joint_states',
+                self._joint_state_cb,
+                10,
+                callback_group=self.cb_group
+            )
 
         # ----------------------------------------------------------------------
         # PUBLISHERS
         # ----------------------------------------------------------------------
         self.latch_pub = self.create_publisher(
             Float64MultiArray,
-            '/latch_controller/commands',
+            latch_command_topic,
             10
         )
 

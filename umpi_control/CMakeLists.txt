@@ -10,6 +10,7 @@ if(NOT CMAKE_CXX_STANDARD)
 endif()
 
 find_package(ament_cmake REQUIRED)
+find_package(ament_cmake_python REQUIRED)
 find_package(rosidl_default_generators REQUIRED)
 find_package(action_msgs REQUIRED)
 
@@ -19,10 +20,10 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   DEPENDENCIES action_msgs
 )
 
-# Install Python Node Executable
 install(PROGRAMS
   umpi_control/umpi_control_node.py
   DESTINATION lib/${PROJECT_NAME}
+  RENAME umpi_control_node
 )
 
 ament_package()
