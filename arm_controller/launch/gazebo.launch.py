@@ -5,7 +5,7 @@ os.environ["LC_ALL"] = "en_US.UTF-8"
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, RegisterEventHandler, SetEnvironmentVariable
 from launch.event_handlers import OnProcessExit
-from launch.conditions import IfCondition
+from launch.conditions import IfCondition, UnlessCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import Command, LaunchConfiguration
 from launch_ros.actions import Node
@@ -24,6 +24,7 @@ def generate_launch_description():
     use_sim_time = LaunchConfiguration("use_sim_time")
     world = LaunchConfiguration("world")
     gui = LaunchConfiguration("gui")
+    headless = LaunchConfiguration("headless")
 
     # Launch Arguments
     use_sim_time_arg = DeclareLaunchArgument(
@@ -46,6 +47,14 @@ def generate_launch_description():
         default_value="true",
         description="Launch joint_state_publisher_gui sliders if true"
     )
+
+    headless_arg = DeclareLaunchArgument(
+        "headless",
+        default_value="false",
+        description="Run Ignition Gazebo headless server with --headless-rendering if true"
+    )
+
+    gui_config_path = os.path.join(arm_controller_dir, "config", "gazebo_gui.config")
 
     # Robot Descriptions (XACRO command evaluations)
     arm_urdf_path = os.path.join(arm_description_dir, "urdf", "arm.urdf.xacro")
@@ -102,14 +111,25 @@ def generate_launch_description():
         arguments=["0.60", "0.00", "0.45", "0", "0", "0", "world", "rover/base_footprint"],
     )
 
-    # Gazebo Sim Launch (Force unpaused mode -r)
+    # Gazebo Sim Launch (GUI mode with custom screenshot config, or headless rendering mode)
     gz_sim_launch = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             os.path.join(ros_gz_sim_dir, "launch", "gz_sim.launch.py")
         ),
         launch_arguments={
-            "gz_args": [world, " -r"]
+            "gz_args": [world, " -r --gui-config ", gui_config_path]
         }.items(),
+        condition=UnlessCondition(headless),
+    )
+
+    gz_sim_headless_launch = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            os.path.join(ros_gz_sim_dir, "launch", "gz_sim.launch.py")
+        ),
+        launch_arguments={
+            "gz_args": [world, " -r -s --headless-rendering"]
+        }.items(),
+        condition=IfCondition(headless),
     )
 
     # Spawn Arm Robot in Gazebo
@@ -211,13 +231,14 @@ def generate_launch_description():
         )
     )
 
-    # ROS-Gazebo Parameter Bridge (Clock and World Poses)
+    # ROS-Gazebo Parameter Bridge (Clock, World Poses, and Inspection Camera)
     gz_bridge_node = Node(
         package="ros_gz_bridge",
         executable="parameter_bridge",
         arguments=[
             "/clock@rosgraph_msgs/msg/Clock[ignition.msgs.Clock",
             "/world/landing_platform_world/pose/info@tf2_msgs/msg/TFMessage[ignition.msgs.Pose_V",
+            "/inspection_camera/image@sensor_msgs/msg/Image[ignition.msgs.Image",
         ],
         output="screen",
     )
@@ -267,11 +288,13 @@ def generate_launch_description():
         use_sim_time_arg,
         world_arg,
         gui_arg,
+        headless_arg,
         robot_state_publisher_node,
         rover_state_publisher_node,
         arm_base_tf_node,
         rover_base_tf_node,
         gz_sim_launch,
+        gz_sim_headless_launch,
         spawn_arm_node,
         spawn_landing_platform_node,
         spawn_rover_node,

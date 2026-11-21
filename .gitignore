@@ -4,3 +4,6 @@ install
 log
 *.pdf
 TODO
+.agents
+AGENTS.md
+PROJECT_ANALYSIS.md
