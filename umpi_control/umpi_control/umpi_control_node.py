@@ -7,7 +7,7 @@ from rclpy.action import ActionServer, CancelResponse, GoalResponse
 from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
 
-from std_msgs.msg import Bool, Float32MultiArray, Float64MultiArray
+from std_msgs.msg import Bool, Float32MultiArray, Float64, Float64MultiArray
 from sensor_msgs.msg import JointState
 # pyrefly: ignore [missing-import]
 from umpi_control.action import UmpiDock
@@ -55,9 +55,11 @@ class UMPIControlNode(Node):
         # 3. Joint States (Real-time feedback of latch pin travel)
         self.declare_parameter('joint_states_topic', '/rover/joint_states')
         self.declare_parameter('latch_command_topic', '/rover/latch_controller/commands')
+        self.declare_parameter('latch_right_command_topic', '/rover/latch_right_cmd')
 
         joint_states_topic = self.get_parameter('joint_states_topic').get_parameter_value().string_value
         latch_command_topic = self.get_parameter('latch_command_topic').get_parameter_value().string_value
+        latch_right_command_topic = self.get_parameter('latch_right_command_topic').get_parameter_value().string_value
 
         self.sub_joints = self.create_subscription(
             JointState,
@@ -81,6 +83,11 @@ class UMPIControlNode(Node):
         self.latch_pub = self.create_publisher(
             Float64MultiArray,
             latch_command_topic,
+            10
+        )
+        self.latch_right_pub = self.create_publisher(
+            Float64,
+            latch_right_command_topic,
             10
         )
 
@@ -112,12 +119,20 @@ class UMPIControlNode(Node):
     def _joint_state_cb(self, msg: JointState):
         if 'latch_pin_left_joint' in msg.name:
             idx = msg.name.index('latch_pin_left_joint')
-            self.current_pin_pos = msg.position[idx]
+            if 'latch_pin_right_joint' in msg.name:
+                ridx = msg.name.index('latch_pin_right_joint')
+                self.current_pin_pos = 0.5 * (msg.position[idx] + msg.position[ridx])
+            else:
+                self.current_pin_pos = msg.position[idx]
 
     def _command_pins(self, target_pos: float):
-        cmd = Float64MultiArray()
-        cmd.data = [target_pos]
-        self.latch_pub.publish(cmd)
+        cmd_left = Float64MultiArray()
+        cmd_left.data = [float(target_pos)]
+        self.latch_pub.publish(cmd_left)
+
+        cmd_right = Float64()
+        cmd_right.data = float(target_pos)
+        self.latch_right_pub.publish(cmd_right)
 
     # ==========================================================================
     # ACTION SERVER GOAL & CANCEL HANDLERS
@@ -157,6 +172,7 @@ class UMPIControlNode(Node):
 
             retract_start = time.time()
             while (time.time() - retract_start) < timeout_latch:
+                self._command_pins(self.PIN_UNLOCKED_POS)
                 time.sleep(0.05)
                 if abs(self.current_pin_pos - self.PIN_UNLOCKED_POS) <= self.PIN_TRAVEL_TOLERANCE:
                     break
@@ -220,6 +236,7 @@ class UMPIControlNode(Node):
                 return self._abort_goal(goal_handle, result, UmpiDock.Result.ERR_ABORT_REQUESTED,
                                          'Goal canceled during latching.', start_time)
 
+            self._command_pins(self.PIN_LOCKED_POS)
             elapsed_latch = time.time() - phase2_start
 
             # Guarded interlock: auto-abort if alignment slips mid-stroke

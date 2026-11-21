@@ -33,12 +33,12 @@ class HallSensorSimulatorNode(Node):
         self.max_sensing_range = 0.10  # 10 cm sensing envelope
         self.usb_connect_threshold = 0.012  # 12 mm for USB contact
 
-        # Corner offsets relative to center (FL, FR, RL, RR) matching rover.urdf.xacro (±0.023, ±0.023)
+        # Corner offsets relative to center (FL, FR, RL, RR) matching rover.urdf.xacro (±0.026, ±0.020)
         self.corner_offsets = [
-            (0.023, 0.023),   # FL
-            (0.023, -0.023),  # FR
-            (-0.023, 0.023),  # RL
-            (-0.023, -0.023)  # RR
+            (0.026, 0.020),   # FL
+            (0.026, -0.020),  # FR
+            (-0.026, 0.020),  # RL
+            (-0.026, -0.020)  # RR
         ]
 
         # Sensor frame names
@@ -110,7 +110,7 @@ class HallSensorSimulatorNode(Node):
                 ox, oy = self.corner_offsets[i]
                 sx = r_x + (ox * math.cos(r_yaw) - oy * math.sin(r_yaw))
                 sy = r_y + (ox * math.sin(r_yaw) + oy * math.cos(r_yaw))
-                sz = r_z + 0.2625
+                sz = r_z + 0.264
                 sensor_positions.append((sx, sy, sz))
 
         # 2. Obtain payload position and orientation (via TF or bridged /model/test_payload_usb_c/pose)

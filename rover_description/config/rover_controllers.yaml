@@ -1,0 +1,14 @@
+/**/controller_manager:
+  ros__parameters:
+    update_rate: 30
+
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+
+    latch_controller:
+      type: position_controllers/JointGroupPositionController
+
+/**/latch_controller:
+  ros__parameters:
+    joints:
+      - latch_pin_left_joint

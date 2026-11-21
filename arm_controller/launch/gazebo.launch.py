@@ -82,11 +82,11 @@ def generate_launch_description():
         ],
     )
 
-    # Robot State Publisher Node for Rover (Namespaced with rover/ frame prefix for non-conflicting TF tree)
+    # Robot State Publisher Node for Rover (Namespaced under /rover/robot_state_publisher for gz_ros2_control)
     rover_state_publisher_node = Node(
         package="robot_state_publisher",
         executable="robot_state_publisher",
-        name="rover_state_publisher",
+        name="robot_state_publisher",
         namespace="rover",
         output="screen",
         parameters=[
@@ -200,19 +200,39 @@ def generate_launch_description():
         output="screen",
     )
 
+    arm_controllers_path = os.path.join(arm_controller_dir, "config", "robot_controllers.yaml")
+
     arm_controller_spawner = Node(
         package="controller_manager",
         executable="spawner",
-        arguments=["arm_controller", "--controller-manager", "/controller_manager", "--controller-manager-timeout", "30"],
+        arguments=["arm_controller", "--param-file", arm_controllers_path, "--controller-manager", "/controller_manager", "--controller-manager-timeout", "30"],
         output="screen",
     )
 
     gripper_controller_spawner = Node(
         package="controller_manager",
         executable="spawner",
-        arguments=["gripper_controller", "--controller-manager", "/controller_manager", "--controller-manager-timeout", "30"],
+        arguments=["gripper_controller", "--param-file", arm_controllers_path, "--controller-manager", "/controller_manager", "--controller-manager-timeout", "30"],
         output="screen",
     )
+
+    # Rover Controller Spawners (under /rover/controller_manager)
+    rover_controllers_path = os.path.join(rover_description_dir, "config", "rover_controllers.yaml")
+
+    rover_jsb_spawner = Node(
+        package="controller_manager",
+        executable="spawner",
+        arguments=["joint_state_broadcaster", "--controller-manager", "/rover/controller_manager", "--controller-manager-timeout", "30"],
+        output="screen",
+    )
+
+    rover_latch_controller_spawner = Node(
+        package="controller_manager",
+        executable="spawner",
+        arguments=["latch_controller", "--param-file", rover_controllers_path, "--controller-manager", "/rover/controller_manager", "--controller-manager-timeout", "30"],
+        output="screen",
+    )
+
     # Event Handlers to sequence controller loading after robot spawning
     load_jsb_event = RegisterEventHandler(
         event_handler=OnProcessExit(
@@ -231,7 +251,21 @@ def generate_launch_description():
         )
     )
 
-    # ROS-Gazebo Parameter Bridge (Clock, World Poses, and Inspection Camera)
+    load_rover_jsb_event = RegisterEventHandler(
+        event_handler=OnProcessExit(
+            target_action=spawn_rover_node,
+            on_exit=[rover_jsb_spawner],
+        )
+    )
+
+    load_rover_latch_event = RegisterEventHandler(
+        event_handler=OnProcessExit(
+            target_action=rover_jsb_spawner,
+            on_exit=[rover_latch_controller_spawner],
+        )
+    )
+
+    # ROS-Gazebo Parameter Bridge (Clock, World Poses, Inspection Camera, and Right Latch Cmd)
     gz_bridge_node = Node(
         package="ros_gz_bridge",
         executable="parameter_bridge",
@@ -239,6 +273,7 @@ def generate_launch_description():
             "/clock@rosgraph_msgs/msg/Clock[ignition.msgs.Clock",
             "/world/landing_platform_world/pose/info@tf2_msgs/msg/TFMessage[ignition.msgs.Pose_V",
             "/inspection_camera/image@sensor_msgs/msg/Image[ignition.msgs.Image",
+            "/rover/latch_right_cmd@std_msgs/msg/Float64]ignition.msgs.Double",
         ],
         output="screen",
     )
@@ -282,6 +317,17 @@ def generate_launch_description():
         ],
     )
 
+    # UMPI Docking Action Server Node
+    umpi_control_node = Node(
+        package="umpi_control",
+        executable="umpi_control_node",
+        name="umpi_control_node",
+        output="screen",
+        parameters=[
+            {"use_sim_time": use_sim_time}
+        ],
+    )
+
     return LaunchDescription([
         SetEnvironmentVariable(name="LC_NUMERIC", value="en_US.UTF-8"),
         SetEnvironmentVariable(name="LC_ALL", value="en_US.UTF-8"),
@@ -301,8 +347,11 @@ def generate_launch_description():
         spawn_payload_node,
         load_jsb_event,
         load_controllers_event,
+        load_rover_jsb_event,
+        load_rover_latch_event,
         gz_bridge_node,
         joint_state_publisher_gui_node,
         gui_trajectory_bridge_node,
         hall_sensor_simulator_node,
+        umpi_control_node,
     ])

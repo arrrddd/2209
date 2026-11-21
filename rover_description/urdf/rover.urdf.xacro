@@ -14,6 +14,34 @@
   <material name="cylinder_gray">
     <color rgba="0.5 0.5 0.5 1.0"/>
   </material>
+  <material name="latch_orange">
+    <color rgba="0.90 0.49 0.13 1.0"/>
+  </material>
+
+  <!-- Gazebo ROS 2 Control Plugin (Namespaced under /rover) -->
+  <gazebo>
+    <plugin filename="libgz_ros2_control-system.so" name="gz_ros2_control::GazeboSimROS2ControlPlugin">
+      <parameters>$(find rover_description)/config/rover_controllers.yaml</parameters>
+      <ros>
+        <namespace>rover</namespace>
+      </ros>
+    </plugin>
+  </gazebo>
+
+  <!-- Native Ignition JointPositionController for right latch hook -->
+  <gazebo>
+    <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
+      <joint_name>latch_pin_right_joint</joint_name>
+      <topic>/rover/latch_right_cmd</topic>
+      <p_gain>500.0</p_gain>
+      <i_gain>10.0</i_gain>
+      <d_gain>5.0</d_gain>
+      <i_max>10.0</i_max>
+      <i_min>-10.0</i_min>
+      <cmd_max>100.0</cmd_max>
+      <cmd_min>-100.0</cmd_min>
+    </plugin>
+  </gazebo>
 
   <!-- Base Footprint -->
   <link name="base_footprint"/>
@@ -47,12 +75,13 @@
     </collision>
   </link>
 
-  <!-- Central Dock Cylinder (Mesh with USB-C Female Cutout) -->
+  <!-- Central Dock Cylinder (Option B: NASA NDS Fig. 7 + HD USB-C) -->
   <link name="center_cylinder">
     <inertial>
-      <origin xyz="0 0 0.0075" rpy="0 0 0"/>
-      <mass value="0.35"/>
-      <inertia ixx="0.00022" ixy="0.0" ixz="0.0" iyy="0.00022" iyz="0.0" izz="0.00043"/>
+      <origin xyz="0.000002 0.000000 0.009144" rpy="0 0 0"/>
+      <mass value="0.40"/>
+      <inertia ixx="1.965179e-04" ixy="6.124156e-16" ixz="-1.965792e-09"
+               iyy="2.372490e-04" iyz="-3.921346e-19" izz="4.050334e-04"/>
     </inertial>
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0"/>
@@ -79,9 +108,73 @@
   <!-- Dock Socket Reference Frame (Top Center of the Receptacle Pocket) -->
   <link name="dock_socket_link"/>
   <joint name="dock_socket_joint" type="fixed">
-    <origin xyz="0.0 0.0 0.015" rpy="0 0 0"/>
+    <origin xyz="0.0 0.0 0.016" rpy="0 0 0"/>
     <parent link="center_cylinder"/>
     <child link="dock_socket_link"/>
+  </joint>
+
+  <!-- Active Option B Twin-Pronged L-Hook Yoke (Left Side, Actuated 0.0 -> 0.008 m) -->
+  <link name="latch_pin_left">
+    <inertial>
+      <origin xyz="0.004987 0.000000 0.001141" rpy="0 0 0"/>
+      <mass value="0.035"/>
+      <inertia ixx="6.004492e-06" ixy="0.0" ixz="-9.329753e-08"
+               iyy="7.149582e-07" iyz="0.0" izz="6.442766e-06"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://rover_description/meshes/sliding_latch_pin.stl"/>
+      </geometry>
+      <material name="latch_orange"/>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://rover_description/meshes/sliding_latch_pin.stl"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <joint name="latch_pin_left_joint" type="prismatic">
+    <origin xyz="-0.054 0.0 0.0212" rpy="0 0 0"/>
+    <parent link="center_cylinder"/>
+    <child link="latch_pin_left"/>
+    <axis xyz="1 0 0"/>
+    <limit lower="0.0" upper="0.008" effort="100.0" velocity="0.05"/>
+    <dynamics damping="5.0" friction="0.5"/>
+  </joint>
+
+  <!-- Active Option B Twin-Pronged L-Hook Yoke (Right Side, Mirrored Frame rpy="0 0 pi", 0.0 -> 0.008 m inward) -->
+  <link name="latch_pin_right">
+    <inertial>
+      <origin xyz="0.004987 0.0 0.001141" rpy="0 0 0"/>
+      <mass value="0.035"/>
+      <inertia ixx="6.004492e-06" ixy="0.0" ixz="-9.329753e-08"
+               iyy="7.149582e-07" iyz="0.0" izz="6.442766e-06"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://rover_description/meshes/sliding_latch_pin.stl"/>
+      </geometry>
+      <material name="latch_orange"/>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://rover_description/meshes/sliding_latch_pin.stl"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <joint name="latch_pin_right_joint" type="prismatic">
+    <parent link="center_cylinder"/>
+    <child link="latch_pin_right"/>
+    <origin xyz="0.054 0.0 0.0212" rpy="0 0 ${pi}"/>
+    <axis xyz="1 0 0"/>
+    <limit lower="0.0" upper="0.008" effort="100.0" velocity="0.05"/>
+    <dynamics damping="1.0" friction="0.05"/>
   </joint>
 
   <!-- Macro for Wheels -->
@@ -130,35 +223,74 @@
   <xacro:wheel prefix="rear_left" x_reflect="-1" y_reflect="1"/>
   <xacro:wheel prefix="rear_right" x_reflect="-1" y_reflect="-1"/>
 
-  <!-- Macro for 4 Array Sensors Around the Dock -->
+  <!-- Macro for 4 Array Sensors Recessed Inside Dock Pockets -->
   <xacro:macro name="hall_sensor" params="prefix x_reflect y_reflect">
     <link name="hall_sensor_${prefix}">
       <visual>
         <origin xyz="0 0 0" rpy="0 0 0"/>
         <geometry>
-          <cylinder radius="0.008" length="0.005"/>
+          <cylinder radius="0.0022" length="0.004"/>
         </geometry>
         <material name="sensor_black"/>
       </visual>
       <collision>
         <origin xyz="0 0 0" rpy="0 0 0"/>
         <geometry>
-          <cylinder radius="0.008" length="0.005"/>
+          <cylinder radius="0.0022" length="0.004"/>
         </geometry>
       </collision>
     </link>
 
     <joint name="hall_sensor_${prefix}_joint" type="fixed">
-      <origin xyz="${x_reflect * 0.023} ${y_reflect * 0.023} 0.2625" rpy="0 0 0"/>
+      <origin xyz="${x_reflect * 0.026} ${y_reflect * 0.020} 0.264" rpy="0 0 0"/>
       <parent link="base_link"/>
       <child link="hall_sensor_${prefix}"/>
     </joint>
   </xacro:macro>
 
-  <!-- 4 Sensors (±80 mm in X, ±60 mm in Y) -->
+  <!-- 4 Sensors (±26 mm in X, ±20 mm in Y matching dock Ø5 mm pockets) -->
   <xacro:hall_sensor prefix="front_left" x_reflect="1" y_reflect="1"/>
   <xacro:hall_sensor prefix="front_right" x_reflect="1" y_reflect="-1"/>
   <xacro:hall_sensor prefix="rear_left" x_reflect="-1" y_reflect="1"/>
   <xacro:hall_sensor prefix="rear_right" x_reflect="-1" y_reflect="-1"/>
+
+  <!-- ROS 2 Control Interfaces for Rover Latches & Wheel State Feedback -->
+  <ros2_control name="RoverGazeboSystem" type="system">
+    <hardware>
+      <plugin>gz_ros2_control/GazeboSimSystem</plugin>
+    </hardware>
+
+    <joint name="latch_pin_left_joint">
+      <command_interface name="position"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+    </joint>
+
+    <joint name="latch_pin_right_joint">
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+    </joint>
+
+    <joint name="front_left_wheel_joint">
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+    <joint name="front_right_wheel_joint">
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+    <joint name="rear_left_wheel_joint">
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+    <joint name="rear_right_wheel_joint">
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+  </ros2_control>
 
 </robot>
