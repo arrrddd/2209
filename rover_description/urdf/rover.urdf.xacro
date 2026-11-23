@@ -113,6 +113,14 @@
     <child link="dock_socket_link"/>
   </joint>
 
+  <!-- USB-C Female Cavity Bottom Reference Frame (deck 0.016 m - 7.0 mm depth = 0.009 m) -->
+  <link name="usb_c_female_bottom_link"/>
+  <joint name="usb_c_female_bottom_joint" type="fixed">
+    <origin xyz="0.0 0.0 0.009" rpy="0 0 0"/>
+    <parent link="center_cylinder"/>
+    <child link="usb_c_female_bottom_link"/>
+  </joint>
+
   <!-- Active Option B Twin-Pronged L-Hook Yoke (Left Side, Actuated 0.0 -> 0.008 m) -->
   <link name="latch_pin_left">
     <inertial>

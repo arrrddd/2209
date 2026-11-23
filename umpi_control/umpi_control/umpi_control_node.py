@@ -1,16 +1,81 @@
 #!/usr/bin/env python3
-import time
-import math
-import rclpy
-from rclpy.node import Node
-from rclpy.action import ActionServer, CancelResponse, GoalResponse
-from rclpy.callback_groups import ReentrantCallbackGroup
-from rclpy.executors import MultiThreadedExecutor
+from __future__ import annotations
 
-from std_msgs.msg import Bool, Float32MultiArray, Float64, Float64MultiArray
-from sensor_msgs.msg import JointState
-# pyrefly: ignore [missing-import]
-from umpi_control.action import UmpiDock
+import json
+import time
+from typing import Optional
+
+try:
+    import rclpy
+    from rclpy.node import Node
+    from rclpy.action import ActionServer, CancelResponse, GoalResponse
+    from rclpy.callback_groups import ReentrantCallbackGroup
+    from rclpy.executors import MultiThreadedExecutor
+
+    from std_msgs.msg import Bool, Float32MultiArray, Float64, Float64MultiArray, String
+    from sensor_msgs.msg import Image, JointState
+    # pyrefly: ignore [missing-import]
+    from umpi_control.action import UmpiDock
+
+    _ROS_AVAILABLE = True
+except ImportError:  # pragma: no cover - allows standalone gating tests without ROS 2
+    rclpy = None
+    Node = object
+    ActionServer = CancelResponse = GoalResponse = object
+    ReentrantCallbackGroup = MultiThreadedExecutor = object
+    Bool = Float32MultiArray = Float64 = Float64MultiArray = String = object
+    Image = JointState = UmpiDock = object
+    _ROS_AVAILABLE = False
+
+
+class PayloadPowerDataGate:
+    """Pure-Python plug-and-play power & high-speed data router for locked USB-C payloads."""
+
+    def __init__(self, power_bus_v: float = 12.0):
+        self.power_bus_v = float(power_bus_v)
+        self.is_locked = False
+        self.usb_connected = False
+        self.active_module = ''
+        self.camera_frames_forwarded = 0
+        self.camera_frames_blocked = 0
+
+    def is_powered(self) -> bool:
+        """True only when mechanical latches are locked AND physical USB-C link is seated."""
+        return bool(self.is_locked and self.usb_connected)
+
+    def effective_module(self) -> str:
+        """Return active payload module name when powered, else empty string."""
+        if not self.is_powered():
+            return ''
+        return self.active_module
+
+    def should_forward_camera(self) -> bool:
+        """Forward payload camera feed only when powered and module is camera-equipped."""
+        if not self.is_powered():
+            return False
+        return self.active_module in ('', 'payload_sensor_cam')
+
+    def record_camera_frame(self) -> bool:
+        """Update frame forwarding counters and return True if the frame should publish."""
+        if self.should_forward_camera():
+            self.camera_frames_forwarded += 1
+            return True
+        self.camera_frames_blocked += 1
+        return False
+
+    def cut_power(self) -> None:
+        """Immediately disable power/data gating (used on undock or fault abort)."""
+        self.is_locked = False
+
+    def telemetry_payload_json(self) -> str:
+        """Serialize active payload power & link status telemetry for /rover/payload/data."""
+        return json.dumps({
+            'module': self.effective_module() or 'unknown_usb_c_payload',
+            'power_bus_v': self.power_bus_v,
+            'usb_link': True,
+            'locked': True,
+            'camera_frames_forwarded': self.camera_frames_forwarded,
+        }, sort_keys=True)
 
 
 class UMPIControlNode(Node):
@@ -25,11 +90,12 @@ class UMPIControlNode(Node):
         # Reentrant group so action execution loops don't block topic callbacks
         self.cb_group = ReentrantCallbackGroup()
 
-        # Telemetry State Variables
+        # Telemetry & Plug-and-Play Gating State
         self.sensor_strengths = [0.0, 0.0, 0.0, 0.0]  # [FL, FR, RL, RR] (0.0 to 1.0)
         self.current_pin_pos = 0.0
         self.usb_connected = False
         self.is_locked = False
+        self.gate = PayloadPowerDataGate(power_bus_v=12.0)
 
         # ----------------------------------------------------------------------
         # SUBSCRIBERS
@@ -40,7 +106,7 @@ class UMPIControlNode(Node):
             '/rover/sensors/hall_signals',
             self._hall_cb,
             10,
-            callback_group=self.cb_group
+            callback_group=self.cb_group,
         )
 
         # 2. USB Interface Physical/Electrical Link
@@ -49,10 +115,28 @@ class UMPIControlNode(Node):
             '/rover/sensors/usb_connected',
             self._usb_cb,
             10,
-            callback_group=self.cb_group
+            callback_group=self.cb_group,
         )
 
-        # 3. Joint States (Real-time feedback of latch pin travel)
+        # 3. Active Docked Module Identity (from Hall/Connector Monitor)
+        self.sub_active_payload = self.create_subscription(
+            String,
+            '/rover/sensors/active_payload',
+            self._active_payload_cb,
+            10,
+            callback_group=self.cb_group,
+        )
+
+        # 4. Raw Payload Camera Stream (gated onto /rover/payload/image only when powered)
+        self.sub_payload_cam = self.create_subscription(
+            Image,
+            '/payload_sensor_cam/image',
+            self._payload_cam_cb,
+            10,
+            callback_group=self.cb_group,
+        )
+
+        # 5. Joint States (Real-time feedback of latch pin travel)
         self.declare_parameter('joint_states_topic', '/rover/joint_states')
         self.declare_parameter('latch_command_topic', '/rover/latch_controller/commands')
         self.declare_parameter('latch_right_command_topic', '/rover/latch_right_cmd')
@@ -66,7 +150,7 @@ class UMPIControlNode(Node):
             joint_states_topic,
             self._joint_state_cb,
             10,
-            callback_group=self.cb_group
+            callback_group=self.cb_group,
         )
         if joint_states_topic != '/joint_states':
             self.sub_joints_fallback = self.create_subscription(
@@ -74,7 +158,7 @@ class UMPIControlNode(Node):
                 '/joint_states',
                 self._joint_state_cb,
                 10,
-                callback_group=self.cb_group
+                callback_group=self.cb_group,
             )
 
         # ----------------------------------------------------------------------
@@ -83,12 +167,41 @@ class UMPIControlNode(Node):
         self.latch_pub = self.create_publisher(
             Float64MultiArray,
             latch_command_topic,
-            10
+            10,
         )
         self.latch_right_pub = self.create_publisher(
             Float64,
             latch_right_command_topic,
-            10
+            10,
+        )
+
+        # Plug-and-Play Payload Power & Data Flow Publishers (TODO 2.2)
+        self.payload_power_pub = self.create_publisher(
+            Bool,
+            '/rover/payload/power_status',
+            10,
+        )
+        self.payload_module_pub = self.create_publisher(
+            String,
+            '/rover/payload/active_module',
+            10,
+        )
+        self.payload_data_pub = self.create_publisher(
+            String,
+            '/rover/payload/data',
+            10,
+        )
+        self.payload_image_pub = self.create_publisher(
+            Image,
+            '/rover/payload/image',
+            10,
+        )
+
+        # 5 Hz interface status & telemetry stream timer
+        self.interface_timer = self.create_timer(
+            0.20,
+            self._publish_payload_interface_status,
+            callback_group=self.cb_group,
         )
 
         # ----------------------------------------------------------------------
@@ -101,20 +214,55 @@ class UMPIControlNode(Node):
             execute_callback=self.execute_callback,
             goal_callback=self.goal_callback,
             cancel_callback=self.cancel_callback,
-            callback_group=self.cb_group
+            callback_group=self.cb_group,
         )
 
-        self.get_logger().info('UMPI Action Server initialized and ready.')
+        self.get_logger().info('UMPI Action Server & Plug-and-Play Data Gate initialized.')
 
     # ==========================================================================
-    # TOPIC CALLBACKS
+    # TOPIC & PLUG-AND-PLAY GATING CALLBACKS
     # ==========================================================================
+    def _sync_gate_and_publish(self):
+        self.gate.is_locked = bool(self.is_locked)
+        self.gate.usb_connected = bool(self.usb_connected)
+        self._publish_payload_interface_status()
+
+    def _publish_payload_interface_status(self):
+        self.gate.is_locked = bool(self.is_locked)
+        self.gate.usb_connected = bool(self.usb_connected)
+        powered = self.gate.is_powered()
+
+        msg_power = Bool()
+        msg_power.data = powered
+        self.payload_power_pub.publish(msg_power)
+
+        msg_mod = String()
+        msg_mod.data = self.gate.effective_module()
+        self.payload_module_pub.publish(msg_mod)
+
+        if powered:
+            msg_data = String()
+            msg_data.data = self.gate.telemetry_payload_json()
+            self.payload_data_pub.publish(msg_data)
+
     def _hall_cb(self, msg: Float32MultiArray):
         if len(msg.data) >= 4:
             self.sensor_strengths = list(msg.data[:4])
 
     def _usb_cb(self, msg: Bool):
-        self.usb_connected = msg.data
+        new_state = bool(msg.data)
+        changed = new_state != self.usb_connected
+        self.usb_connected = new_state
+        self.gate.usb_connected = new_state
+        if changed and not new_state:
+            self._sync_gate_and_publish()
+
+    def _active_payload_cb(self, msg: String):
+        self.gate.active_module = str(msg.data)
+
+    def _payload_cam_cb(self, msg: Image):
+        if self.gate.record_camera_frame():
+            self.payload_image_pub.publish(msg)
 
     def _joint_state_cb(self, msg: JointState):
         if 'latch_pin_left_joint' in msg.name:
@@ -143,6 +291,9 @@ class UMPIControlNode(Node):
 
     def cancel_callback(self, goal_handle):
         self.get_logger().warn('Received cancel request. Initiating emergency pin retraction...')
+        self.is_locked = False
+        self.gate.cut_power()
+        self._sync_gate_and_publish()
         self._command_pins(self.PIN_UNLOCKED_POS)
         return CancelResponse.ACCEPT
 
@@ -166,6 +317,11 @@ class UMPIControlNode(Node):
         # COMMAND: UNDOCK / RETRACT
         # ----------------------------------------------------------------------
         if goal.command in [UmpiDock.Goal.CMD_UNDOCK, UmpiDock.Goal.CMD_ABORT_AND_RETRACT]:
+            # Cut plug-and-play payload power/data immediately before unlatching
+            self.is_locked = False
+            self.gate.cut_power()
+            self._sync_gate_and_publish()
+
             feedback.current_state = UmpiDock.Feedback.STATE_RETRACTING_LATCH
             goal_handle.publish_feedback(feedback)
             self._command_pins(self.PIN_UNLOCKED_POS)
@@ -178,9 +334,10 @@ class UMPIControlNode(Node):
                     break
 
             self.is_locked = False
+            self._sync_gate_and_publish()
             result.success = True
             result.error_code = UmpiDock.Result.ERR_NONE
-            result.message = 'Latch pins fully retracted.'
+            result.message = 'Latch pins fully retracted; payload power & data isolated.'
             result.total_duration_sec = float(time.time() - start_time)
             goal_handle.succeed()
             return result
@@ -194,13 +351,23 @@ class UMPIControlNode(Node):
         while True:
             # Check for preempt/cancel
             if goal_handle.is_cancel_requested:
-                return self._abort_goal(goal_handle, result, UmpiDock.Result.ERR_ABORT_REQUESTED,
-                                         'Goal canceled during alignment.', start_time)
+                return self._abort_goal(
+                    goal_handle,
+                    result,
+                    UmpiDock.Result.ERR_ABORT_REQUESTED,
+                    'Goal canceled during alignment.',
+                    start_time,
+                )
 
             elapsed_align = time.time() - phase1_start
             if elapsed_align > timeout_alignment and goal.command != UmpiDock.Goal.CMD_FORCE_LOCK:
-                return self._abort_goal(goal_handle, result, UmpiDock.Result.ERR_TIMEOUT_ALIGNMENT,
-                                         f'Alignment timed out after {timeout_alignment:.1f}s.', start_time)
+                return self._abort_goal(
+                    goal_handle,
+                    result,
+                    UmpiDock.Result.ERR_TIMEOUT_ALIGNMENT,
+                    f'Alignment timed out after {timeout_alignment:.1f}s.',
+                    start_time,
+                )
 
             # Telemetry evaluation
             min_s = min(self.sensor_strengths)
@@ -233,20 +400,35 @@ class UMPIControlNode(Node):
 
         while True:
             if goal_handle.is_cancel_requested:
-                return self._abort_goal(goal_handle, result, UmpiDock.Result.ERR_ABORT_REQUESTED,
-                                         'Goal canceled during latching.', start_time)
+                return self._abort_goal(
+                    goal_handle,
+                    result,
+                    UmpiDock.Result.ERR_ABORT_REQUESTED,
+                    'Goal canceled during latching.',
+                    start_time,
+                )
 
             self._command_pins(self.PIN_LOCKED_POS)
             elapsed_latch = time.time() - phase2_start
 
             # Guarded interlock: auto-abort if alignment slips mid-stroke
             if any(s < (min_signal * 0.7) for s in self.sensor_strengths) and goal.command != UmpiDock.Goal.CMD_FORCE_LOCK:
-                return self._abort_goal(goal_handle, result, UmpiDock.Result.ERR_ALIGNMENT_LOST_MID_LATCH,
-                                         'Alignment slipped during pin stroke. Auto-retracting.', start_time)
+                return self._abort_goal(
+                    goal_handle,
+                    result,
+                    UmpiDock.Result.ERR_ALIGNMENT_LOST_MID_LATCH,
+                    'Alignment slipped during pin stroke. Auto-retracting.',
+                    start_time,
+                )
 
             if elapsed_latch > timeout_latch:
-                return self._abort_goal(goal_handle, result, UmpiDock.Result.ERR_MECHANICAL_STALL,
-                                         'Latch mechanism stalled or exceeded travel time.', start_time)
+                return self._abort_goal(
+                    goal_handle,
+                    result,
+                    UmpiDock.Result.ERR_MECHANICAL_STALL,
+                    'Latch mechanism stalled or exceeded travel time.',
+                    start_time,
+                )
 
             # Calculate progress (30% to 85%)
             stroke_ratio = min(1.0, max(0.0, self.current_pin_pos / self.PIN_LOCKED_POS))
@@ -284,6 +466,8 @@ class UMPIControlNode(Node):
         # PHASE 4: COMPLETION
         # ----------------------------------------------------------------------
         self.is_locked = True
+        self._sync_gate_and_publish()
+
         feedback.current_state = UmpiDock.Feedback.STATE_COMPLETED
         feedback.progress_percentage = 100.0
         feedback.usb_link_detected = self.usb_connected
@@ -291,7 +475,7 @@ class UMPIControlNode(Node):
 
         result.success = True
         if result.error_code == UmpiDock.Result.ERR_NONE:
-            result.message = 'Payload fully seated, latched, and USB verified.'
+            result.message = 'Payload fully seated, latched, and USB verified (12V power & data active).'
         else:
             result.message = 'Payload mechanically locked (USB handshake warning).'
 
@@ -301,9 +485,12 @@ class UMPIControlNode(Node):
 
     def _abort_goal(self, goal_handle, result, error_code, message, start_time):
         self.get_logger().error(message)
+        self.is_locked = False
+        self.gate.cut_power()
+        self._sync_gate_and_publish()
+
         # Emergency retraction
         self._command_pins(self.PIN_UNLOCKED_POS)
-        self.is_locked = False
 
         result.success = False
         result.error_code = error_code
@@ -324,6 +511,7 @@ def main(args=None):
     finally:
         node.destroy_node()
         rclpy.shutdown()
+
 
 if __name__ == '__main__':
     main()

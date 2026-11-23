@@ -69,6 +69,9 @@ def generate_launch_description():
     payload_urdf_path = os.path.join(object_descriptions_dir, "urdf", "test_payload_usb_c.urdf")
     payload_description_command = Command(["xacro ", payload_urdf_path])
 
+    sensor_payload_urdf_path = os.path.join(object_descriptions_dir, "urdf", "payload_sensor_cam.urdf")
+    sensor_payload_description_command = Command(["xacro ", sensor_payload_urdf_path])
+
     # Robot State Publisher Node for Arm (Standard base_link tree)
     robot_state_publisher_node = Node(
         package="robot_state_publisher",
@@ -192,6 +195,21 @@ def generate_launch_description():
         ],
     )
 
+    # Spawn Second Interchangeable Sensor Camera Payload on Landing Platform
+    spawn_sensor_payload_node = Node(
+        package="ros_gz_sim",
+        executable="create",
+        name="spawn_payload_sensor_cam",
+        output="screen",
+        arguments=[
+            "-string", sensor_payload_description_command,
+            "-name", "payload_sensor_cam",
+            "-x", "-0.04",
+            "-y", "0.42",
+            "-z", "0.46"
+        ],
+    )
+
     # ROS 2 Controller Spawners with extended timeout
     joint_state_broadcaster_spawner = Node(
         package="controller_manager",
@@ -273,6 +291,7 @@ def generate_launch_description():
             "/clock@rosgraph_msgs/msg/Clock[ignition.msgs.Clock",
             "/world/landing_platform_world/pose/info@tf2_msgs/msg/TFMessage[ignition.msgs.Pose_V",
             "/inspection_camera/image@sensor_msgs/msg/Image[ignition.msgs.Image",
+            "/payload_sensor_cam/image@sensor_msgs/msg/Image[ignition.msgs.Image",
             "/rover/latch_right_cmd@std_msgs/msg/Float64]ignition.msgs.Double",
         ],
         output="screen",
@@ -306,14 +325,31 @@ def generate_launch_description():
         condition=IfCondition(gui)
     )
 
-    # Hall Sensor & USB Proximity Simulator Node
+    # Hall-Effect Magnetic Proximity Simulator Node
     hall_sensor_simulator_node = Node(
         package="arm_controller",
         executable="hall_sensor_simulator_node",
         name="hall_sensor_simulator",
         output="screen",
         parameters=[
-            {"use_sim_time": use_sim_time}
+            {
+                "use_sim_time": use_sim_time,
+                "tracked_payloads": ["test_payload_usb_c", "payload_sensor_cam"],
+            }
+        ],
+    )
+
+    # Dedicated USB-C Connector & Tip-Clearance Simulator Node
+    usb_connector_simulator_node = Node(
+        package="arm_controller",
+        executable="usb_connector_simulator_node",
+        name="usb_connector_simulator",
+        output="screen",
+        parameters=[
+            {
+                "use_sim_time": use_sim_time,
+                "tracked_payloads": ["test_payload_usb_c", "payload_sensor_cam"],
+            }
         ],
     )
 
@@ -345,6 +381,7 @@ def generate_launch_description():
         spawn_landing_platform_node,
         spawn_rover_node,
         spawn_payload_node,
+        spawn_sensor_payload_node,
         load_jsb_event,
         load_controllers_event,
         load_rover_jsb_event,
@@ -353,5 +390,6 @@ def generate_launch_description():
         joint_state_publisher_gui_node,
         gui_trajectory_bridge_node,
         hall_sensor_simulator_node,
+        usb_connector_simulator_node,
         umpi_control_node,
     ])

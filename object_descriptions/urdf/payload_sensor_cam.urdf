@@ -1,0 +1,140 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="payload_sensor_cam">
+
+  <!-- Gazebo Sim Pose Publisher -->
+  <gazebo>
+    <plugin
+      filename="gz-sim-pose-publisher-system"
+      name="gz::sim::systems::PosePublisher">
+      <publish_model_pose>true</publish_model_pose>
+      <publish_link_pose>false</publish_link_pose>
+      <publish_nested_model_pose>false</publish_nested_model_pose>
+      <use_pose_vector_msg>false</use_pose_vector_msg>
+      <update_frequency>30</update_frequency>
+    </plugin>
+  </gazebo>
+
+  <material name="payload_teal">
+    <color rgba="0.15 0.55 0.65 1.0"/>
+  </material>
+
+  <material name="handle_gray">
+    <color rgba="0.3 0.3 0.3 1.0"/>
+  </material>
+
+  <!-- Base Link (Sensor Camera Payload Body & Option B Mating Interface) -->
+  <link name="base_link">
+    <inertial>
+      <origin xyz="0.002 0 0.036" rpy="0 0 0"/>
+      <mass value="0.25"/>
+      <inertia ixx="0.00035" ixy="0.0" ixz="0.0" iyy="0.00035" iyz="0.0" izz="0.00025"/>
+    </inertial>
+
+    <!-- Main Option B + Optical Bezel Payload Mesh -->
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://object_descriptions/meshes/payload_sensor_cam.stl" scale="1 1 1"/>
+      </geometry>
+      <material name="payload_teal"/>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://object_descriptions/meshes/payload_sensor_cam.stl" scale="1 1 1"/>
+      </geometry>
+    </collision>
+
+    <!-- Handle Left Upright (Z: 0.030 to 0.075 | Span: 45mm tall) -->
+    <visual>
+      <origin xyz="-0.024 0 0.0525" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.010 0.015 0.045"/>
+      </geometry>
+      <material name="handle_gray"/>
+    </visual>
+    <collision>
+      <origin xyz="-0.024 0 0.0525" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.010 0.015 0.045"/>
+      </geometry>
+    </collision>
+
+    <!-- Handle Right Upright (Z: 0.030 to 0.075 | Span: 45mm tall) -->
+    <visual>
+      <origin xyz="0.024 0 0.0525" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.010 0.015 0.045"/>
+      </geometry>
+      <material name="handle_gray"/>
+    </visual>
+    <collision>
+      <origin xyz="0.024 0 0.0525" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.010 0.015 0.045"/>
+      </geometry>
+    </collision>
+
+    <!-- Handle Top Crossbar (Z: 0.075 to 0.087 | Length: 58mm) -->
+    <visual>
+      <origin xyz="0 0 0.081" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.058 0.015 0.012"/>
+      </geometry>
+      <material name="handle_gray"/>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0.081" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.058 0.015 0.012"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <!-- Grasp Target Frame (Identical 38mm x 45mm grasp window) -->
+  <link name="grasp_target_link"/>
+  <joint name="grasp_target_joint" type="fixed">
+    <origin xyz="0.0 0.0 0.0525" rpy="0 0 0"/>
+    <parent link="base_link"/>
+    <child link="grasp_target_link"/>
+  </joint>
+
+  <!-- USB-C Male Plug Tip Reference Frame (6.65 mm below mount_z = 0.0) -->
+  <link name="usb_c_male_tip_link"/>
+  <joint name="usb_c_male_tip_joint" type="fixed">
+    <origin xyz="0.0 0.0 -0.00665" rpy="0 0 0"/>
+    <parent link="base_link"/>
+    <child link="usb_c_male_tip_link"/>
+  </joint>
+
+  <!-- Forward-Looking Optical Sensor Camera Link -->
+  <link name="camera_link"/>
+  <joint name="camera_joint" type="fixed">
+    <origin xyz="0.036 0.0 0.0195" rpy="0 0 0"/>
+    <parent link="base_link"/>
+    <child link="camera_link"/>
+  </joint>
+
+  <gazebo reference="camera_link">
+    <sensor name="payload_camera" type="camera">
+      <always_on>true</always_on>
+      <update_rate>10</update_rate>
+      <visualize>false</visualize>
+      <topic>/payload_sensor_cam/image</topic>
+      <camera>
+        <horizontal_fov>1.047</horizontal_fov>
+        <image>
+          <width>640</width>
+          <height>480</height>
+          <format>R8G8B8</format>
+        </image>
+        <clip>
+          <near>0.02</near>
+          <far>30.0</far>
+        </clip>
+      </camera>
+    </sensor>
+  </gazebo>
+
+</robot>
+
