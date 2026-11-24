@@ -2,17 +2,19 @@
 from __future__ import annotations
 
 import json
+import threading
 import time
 from typing import Optional
 
 try:
     import rclpy
     from rclpy.node import Node
-    from rclpy.action import ActionServer, CancelResponse, GoalResponse
+    from rclpy.action import ActionClient, ActionServer, CancelResponse, GoalResponse
     from rclpy.callback_groups import ReentrantCallbackGroup
     from rclpy.executors import MultiThreadedExecutor
 
     from std_msgs.msg import Bool, Float32MultiArray, Float64, Float64MultiArray, String
+    from std_srvs.srv import Trigger
     from sensor_msgs.msg import Image, JointState
     # pyrefly: ignore [missing-import]
     from umpi_control.action import UmpiDock
@@ -21,11 +23,21 @@ try:
 except ImportError:  # pragma: no cover - allows standalone gating tests without ROS 2
     rclpy = None
     Node = object
-    ActionServer = CancelResponse = GoalResponse = object
+    ActionClient = ActionServer = CancelResponse = GoalResponse = object
     ReentrantCallbackGroup = MultiThreadedExecutor = object
     Bool = Float32MultiArray = Float64 = Float64MultiArray = String = object
+    Trigger = object
     Image = JointState = UmpiDock = object
     _ROS_AVAILABLE = False
+
+
+def format_trigger_result(
+    success: bool, message: str, error_code: int = 0
+) -> tuple[bool, str]:
+    """Format an action result into a ROS 2 Trigger (success, message) tuple."""
+    if error_code == 0:
+        return (bool(success), str(message))
+    return (bool(success), f'[ERR {int(error_code)}] {message}')
 
 
 class PayloadPowerDataGate:
@@ -205,7 +217,7 @@ class UMPIControlNode(Node):
         )
 
         # ----------------------------------------------------------------------
-        # ACTION SERVER
+        # ACTION SERVER & TRIGGER SERVICE WRAPPERS (Proposal §2.2)
         # ----------------------------------------------------------------------
         self.action_server = ActionServer(
             self,
@@ -216,8 +228,28 @@ class UMPIControlNode(Node):
             cancel_callback=self.cancel_callback,
             callback_group=self.cb_group,
         )
+        self.action_client = ActionClient(
+            self,
+            UmpiDock,
+            '/umpi/dock_action',
+            callback_group=self.cb_group,
+        )
+        self.srv_dock = self.create_service(
+            Trigger,
+            '/umpi/dock',
+            self._dock_srv_cb,
+            callback_group=self.cb_group,
+        )
+        self.srv_undock = self.create_service(
+            Trigger,
+            '/umpi/undock',
+            self._undock_srv_cb,
+            callback_group=self.cb_group,
+        )
 
-        self.get_logger().info('UMPI Action Server & Plug-and-Play Data Gate initialized.')
+        self.get_logger().info(
+            'UMPI Action Server, Plug-and-Play Data Gate, and /umpi/{dock,undock} services initialized.'
+        )
 
     # ==========================================================================
     # TOPIC & PLUG-AND-PLAY GATING CALLBACKS
@@ -281,6 +313,57 @@ class UMPIControlNode(Node):
         cmd_right = Float64()
         cmd_right.data = float(target_pos)
         self.latch_right_pub.publish(cmd_right)
+
+    # ==========================================================================
+    # ROS 2 SERVICE WRAPPERS (/umpi/dock & /umpi/undock)
+    # ==========================================================================
+    def _trigger_dock_action(
+        self, command: int, timeout_sec: float = 20.0
+    ) -> tuple[bool, str]:
+        if not self.action_client.wait_for_server(timeout_sec=2.0):
+            return (False, 'UMPI dock action server unavailable.')
+
+        goal = UmpiDock.Goal()
+        goal.command = int(command)
+
+        start_t = time.time()
+        goal_done = threading.Event()
+        send_future = self.action_client.send_goal_async(goal)
+        send_future.add_done_callback(lambda _fut: goal_done.set())
+
+        if not goal_done.wait(timeout=min(2.0, timeout_sec)):
+            return (False, 'Timed out waiting for UMPI dock goal acceptance.')
+
+        goal_handle = send_future.result()
+        if goal_handle is None or not goal_handle.accepted:
+            return (False, 'UMPI dock action goal rejected.')
+
+        result_done = threading.Event()
+        result_future = goal_handle.get_result_async()
+        result_future.add_done_callback(lambda _fut: result_done.set())
+
+        remaining = max(0.5, timeout_sec - (time.time() - start_t))
+        if not result_done.wait(timeout=remaining):
+            return (False, f'UMPI dock action timed out after {timeout_sec:.1f}s.')
+
+        wrapped = result_future.result()
+        if wrapped is None or wrapped.result is None:
+            return (False, 'UMPI dock action returned empty result.')
+
+        res = wrapped.result
+        return format_trigger_result(res.success, res.message, res.error_code)
+
+    def _dock_srv_cb(self, _request, response):
+        ok, msg = self._trigger_dock_action(UmpiDock.Goal.CMD_DOCK, timeout_sec=20.0)
+        response.success = ok
+        response.message = msg
+        return response
+
+    def _undock_srv_cb(self, _request, response):
+        ok, msg = self._trigger_dock_action(UmpiDock.Goal.CMD_UNDOCK, timeout_sec=10.0)
+        response.success = ok
+        response.message = msg
+        return response
 
     # ==========================================================================
     # ACTION SERVER GOAL & CANCEL HANDLERS

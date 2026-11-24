@@ -26,4 +26,12 @@ install(PROGRAMS
   RENAME umpi_control_node
 )
 
+if(BUILD_TESTING)
+  find_package(ament_cmake_pytest REQUIRED)
+  ament_add_pytest_test(test_umpi_control_node test/test_umpi_control_node.py
+    TIMEOUT 60
+    ENV PYTEST_DISABLE_PLUGIN_AUTOLOAD=1
+  )
+endif()
+
 ament_package()
