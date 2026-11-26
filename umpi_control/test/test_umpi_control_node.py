@@ -184,6 +184,7 @@ def _make_node(mod: Any):
     node.get_logger = lambda: node._logger
 
     node.latch_pub = _FakePublisher()
+    node.latch_left_pub = _FakePublisher()
     node.latch_right_pub = _FakePublisher()
     node.payload_power_pub = _FakePublisher()
     node.payload_module_pub = _FakePublisher()

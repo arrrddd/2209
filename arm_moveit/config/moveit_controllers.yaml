@@ -3,16 +3,9 @@ moveit_controller_manager: moveit_simple_controller_manager/MoveItSimpleControll
 moveit_simple_controller_manager:
   controller_names:
     - arm_controller
-    - gripper_controller
 
   arm_controller:
     action_ns: follow_joint_trajectory
     type: FollowJointTrajectory
     default: true
     joints: [j1, j2, j3, j4, j5, j6]
-
-  gripper_controller:
-    action_ns: follow_joint_trajectory
-    type: FollowJointTrajectory
-    default: true
-    joints: [left_gripper_joint]

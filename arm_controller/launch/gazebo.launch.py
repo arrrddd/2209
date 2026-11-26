@@ -16,6 +16,7 @@ def generate_launch_description():
     # Package Directories
     arm_controller_dir = get_package_share_directory("arm_controller")
     arm_description_dir = get_package_share_directory("arm_description")
+    arm_moveit_dir = get_package_share_directory("arm_moveit")
     object_descriptions_dir = get_package_share_directory("object_descriptions")
     rover_description_dir = get_package_share_directory("rover_description")
     ros_gz_sim_dir = get_package_share_directory("ros_gz_sim")
@@ -25,6 +26,14 @@ def generate_launch_description():
     world = LaunchConfiguration("world")
     gui = LaunchConfiguration("gui")
     headless = LaunchConfiguration("headless")
+    use_moveit = LaunchConfiguration("use_moveit")
+    use_rviz = LaunchConfiguration("use_rviz")
+    payload_x = LaunchConfiguration("payload_x")
+    payload_y = LaunchConfiguration("payload_y")
+    payload_z = LaunchConfiguration("payload_z")
+    cam_payload_x = LaunchConfiguration("cam_payload_x")
+    cam_payload_y = LaunchConfiguration("cam_payload_y")
+    cam_payload_z = LaunchConfiguration("cam_payload_z")
 
     # Launch Arguments
     use_sim_time_arg = DeclareLaunchArgument(
@@ -53,6 +62,25 @@ def generate_launch_description():
         default_value="false",
         description="Run Ignition Gazebo headless server with --headless-rendering if true"
     )
+
+    use_moveit_arg = DeclareLaunchArgument(
+        "use_moveit",
+        default_value="false",
+        description="Launch MoveIt 2 move_group (sharing Gazebo robot_state_publisher) if true"
+    )
+
+    use_rviz_arg = DeclareLaunchArgument(
+        "use_rviz",
+        default_value="false",
+        description="Launch RViz2 alongside MoveIt 2 if true"
+    )
+
+    payload_x_arg = DeclareLaunchArgument("payload_x", default_value="-0.22")
+    payload_y_arg = DeclareLaunchArgument("payload_y", default_value="0.37")
+    payload_z_arg = DeclareLaunchArgument("payload_z", default_value="0.46")
+    cam_payload_x_arg = DeclareLaunchArgument("cam_payload_x", default_value="-0.04")
+    cam_payload_y_arg = DeclareLaunchArgument("cam_payload_y", default_value="0.42")
+    cam_payload_z_arg = DeclareLaunchArgument("cam_payload_z", default_value="0.46")
 
     gui_config_path = os.path.join(arm_controller_dir, "config", "gazebo_gui.config")
 
@@ -189,9 +217,9 @@ def generate_launch_description():
         arguments=[
             "-string", payload_description_command,
             "-name", "test_payload_usb_c",
-            "-x", "-0.22",
-            "-y", "0.37",
-            "-z", "0.46"
+            "-x", payload_x,
+            "-y", payload_y,
+            "-z", payload_z
         ],
     )
 
@@ -204,9 +232,9 @@ def generate_launch_description():
         arguments=[
             "-string", sensor_payload_description_command,
             "-name", "payload_sensor_cam",
-            "-x", "-0.04",
-            "-y", "0.42",
-            "-z", "0.46"
+            "-x", cam_payload_x,
+            "-y", cam_payload_y,
+            "-z", cam_payload_z
         ],
     )
 
@@ -234,20 +262,11 @@ def generate_launch_description():
         output="screen",
     )
 
-    # Rover Controller Spawners (under /rover/controller_manager)
-    rover_controllers_path = os.path.join(rover_description_dir, "config", "rover_controllers.yaml")
-
+    # Rover Joint State Broadcaster Spawner (under /rover/controller_manager)
     rover_jsb_spawner = Node(
         package="controller_manager",
         executable="spawner",
         arguments=["joint_state_broadcaster", "--controller-manager", "/rover/controller_manager", "--controller-manager-timeout", "30"],
-        output="screen",
-    )
-
-    rover_latch_controller_spawner = Node(
-        package="controller_manager",
-        executable="spawner",
-        arguments=["latch_controller", "--param-file", rover_controllers_path, "--controller-manager", "/rover/controller_manager", "--controller-manager-timeout", "30"],
         output="screen",
     )
 
@@ -264,7 +283,6 @@ def generate_launch_description():
             target_action=joint_state_broadcaster_spawner,
             on_exit=[
                 arm_controller_spawner,
-                gripper_controller_spawner,
             ],
         )
     )
@@ -276,14 +294,7 @@ def generate_launch_description():
         )
     )
 
-    load_rover_latch_event = RegisterEventHandler(
-        event_handler=OnProcessExit(
-            target_action=rover_jsb_spawner,
-            on_exit=[rover_latch_controller_spawner],
-        )
-    )
-
-    # ROS-Gazebo Parameter Bridge (Clock, World Poses, Inspection Camera, and Right Latch Cmd)
+    # ROS-Gazebo Parameter Bridge (Clock, World Poses, Cameras, and Left/Right Latch Cmds)
     gz_bridge_node = Node(
         package="ros_gz_bridge",
         executable="parameter_bridge",
@@ -292,7 +303,10 @@ def generate_launch_description():
             "/world/landing_platform_world/pose/info@tf2_msgs/msg/TFMessage[ignition.msgs.Pose_V",
             "/inspection_camera/image@sensor_msgs/msg/Image[ignition.msgs.Image",
             "/payload_sensor_cam/image@sensor_msgs/msg/Image[ignition.msgs.Image",
+            "/rover/latch_left_cmd@std_msgs/msg/Float64]ignition.msgs.Double",
             "/rover/latch_right_cmd@std_msgs/msg/Float64]ignition.msgs.Double",
+            "/arm/gripper_left_cmd@std_msgs/msg/Float64]ignition.msgs.Double",
+            "/arm/gripper_right_cmd@std_msgs/msg/Float64]ignition.msgs.Double",
         ],
         output="screen",
     )
@@ -364,6 +378,18 @@ def generate_launch_description():
         ],
     )
 
+    # Optional MoveIt 2 Launch (shares the single robot_state_publisher via is_sim=true)
+    arm_moveit_launch = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            os.path.join(arm_moveit_dir, "launch", "launch.py")
+        ),
+        launch_arguments={
+            "is_sim": "true",
+            "use_rviz": use_rviz,
+        }.items(),
+        condition=IfCondition(use_moveit),
+    )
+
     return LaunchDescription([
         SetEnvironmentVariable(name="LC_NUMERIC", value="en_US.UTF-8"),
         SetEnvironmentVariable(name="LC_ALL", value="en_US.UTF-8"),
@@ -371,6 +397,14 @@ def generate_launch_description():
         world_arg,
         gui_arg,
         headless_arg,
+        use_moveit_arg,
+        use_rviz_arg,
+        payload_x_arg,
+        payload_y_arg,
+        payload_z_arg,
+        cam_payload_x_arg,
+        cam_payload_y_arg,
+        cam_payload_z_arg,
         robot_state_publisher_node,
         rover_state_publisher_node,
         arm_base_tf_node,
@@ -385,11 +419,11 @@ def generate_launch_description():
         load_jsb_event,
         load_controllers_event,
         load_rover_jsb_event,
-        load_rover_latch_event,
         gz_bridge_node,
         joint_state_publisher_gui_node,
         gui_trajectory_bridge_node,
         hall_sensor_simulator_node,
         usb_connector_simulator_node,
         umpi_control_node,
+        arm_moveit_launch,
     ])

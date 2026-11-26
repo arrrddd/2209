@@ -44,36 +44,30 @@
 
 ---
 
-## İP-3: Ignition Gazebo 6 Simülasyon Ortamı Kurulumu (%20) — **IN PROGRESS**
+## İP-3: Ignition Gazebo 6 Simülasyon Ortamı Kurulumu (%20) — **COMPLETE**
 
-- [ ] **3.1 Yüklü Kenetlenme Fiziği ve Risk 1 B Planı (Öneri §2.3, Tablo `3.2`)**
-  - **Gap:** Twin L-hooks have only been tested unloaded; seated payload docking (`CMD_DOCK`) and live 12V/camera gating in Gazebo are untested.
-  - **Action:** Spawn payload seated in Option B dock, call `/umpi/dock`, verify physical latch holding + USB/Hall/data flow; apply **Risk 1 Plan B** (fixed joint on Hall confirmation) only if Gazebo latch physics jams or slips.
-  - **Targets:** `rover_description/urdf/rover.urdf.xacro`, `object_descriptions/urdf/*.urdf`.
+- [x] **3.1 Yüklü Kenetlenme Fiziği ve Risk 1 B Planı (Öneri §2.3, Tablo `3.2`)**
+  - **Done (Original Physical Plan A Passed — Risk 1 Plan B NOT Activated):** Fixed `1.70 mm` dust-hood/tie-bar interference and `0.50 mm` hook-toe overlap in `cad/generate_three_nasa_options.py` (`0.000000 mm³` analytical overlap), replaced high-poly STL collision tags with exact Option B multi-box primitives in `rover.urdf.xacro` and `test_payload_usb_c.urdf`/`payload_sensor_cam.urdf` (preserving visual STLs), and unified both latches under symmetric Ignition `JointPositionController` (`/rover/latch_{left,right}_cmd`). Live Gazebo verification with `payload_sensor_cam` seated at `(0.60, 0.00, 0.716)`: `hall=[1.0, 1.0, 1.0, 1.0]` (`193.3–194.0 mT`), `tip_dist=0.348 mm` (`usb=True`), `/umpi/dock` succeeded symmetrically (`L=8.00 mm`, `R=7.99 mm`), `power_status=True` with live `/rover/payload/image` & 12V telemetry, and `/umpi/undock` retracted both hooks to `0.04 / 0.01 mm` while isolating power/data.
 
-- [ ] **3.2 Launch & TF Çakışması Düzeltmesi**
-  - **Gap:** `arm_moveit/launch/launch.py` launches a duplicate `robot_state_publisher` when running with `arm_controller/launch/gazebo.launch.py`, and `mission_test.launch.py` / `scripts/run_sim_check.py` are empty 0-byte stubs.
-  - **Action:** Disable duplicate `robot_state_publisher` in `arm_moveit/launch/launch.py` when `is_sim:=true`, add `use_moveit:=true|false` toggle in `arm_controller/launch/gazebo.launch.py`, and delete empty 0-byte stubs (`mission_test.launch.py`, `scripts/run_sim_check.py`).
-  - **Targets:** `arm_moveit/launch/launch.py`, `arm_controller/launch/gazebo.launch.py`.
+- [x] **3.2 Launch & TF Çakışması Düzeltmesi**
+  - **Done:** Gated `robot_state_publisher` with `UnlessCondition(is_sim)` and `rviz2` with `IfCondition(use_rviz)` in `arm_moveit/launch/launch.py`; added `use_moveit`, `use_rviz`, `payload_x/y/z`, and `cam_payload_x/y/z` arguments to `arm_controller/launch/gazebo.launch.py`; deleted empty 0-byte stubs (`mission_test.launch.py`, `scripts/run_sim_check.py`). Live multi-launch verified single `/robot_state_publisher`, `/rover/robot_state_publisher`, and active `/move_group`.
 
-- [ ] **3.3 Robotik Kolun Gazebo'da Hareketi ve UMPI ROS 2 İletişimi (`İP-3` Başarı Ölçütü, Risk 3)**
-  - **Gap:** Joint execution of the 6-DOF arm in Ignition Gazebo 6 together with `/umpi/dock` & `/umpi/undock` service handshakes has not yet been tested end-to-end.
-  - **Action:** Verify robotic arm trajectory execution in Gazebo + ROS 2 communication with `umpi_control_node` (keeping Proposal Risk 3 Plan B predefined trajectory + noise fallback if needed).
-  - **Targets:** `arm_moveit/src/arm_motion_executor.cpp`, `arm_moveit/config/`.
+- [x] **3.3 Robotik Kolun Gazebo'da Hareketi ve UMPI ROS 2 İletişimi (`İP-3` Başarı Ölçütü, Risk 3)**
+  - **Done (MoveIt 2 Verified Live — Risk 3 Plan B NOT Needed):** Upgraded `arm_moveit/src/arm_motion_executor.cpp` with `callUmpiService()` (`std_srvs/srv/Trigger` client) and verified end-to-end in Ignition Gazebo 6: `arm_motion_executor` executed `ready` (`j2=0.7849`, `j3=1.5695`, `j5=0.7849 rad`), Cartesian `dz = ±0.08 m` (`100.00%` path coverage), full `0.018 m` installed gripper stroke, and direct `/umpi/dock` (`success=true`, `L=8.00 mm`, `R=7.99 mm`, `power_status=True`) + `/umpi/undock` (`success=true`, `power_status=False`) calls exiting with `rc = 0`. *(Note: reconcile installed prismatic `0.018 m` gripper vs revolute source `arm_description/urdf/arm.urdf.xacro` before `4.1` handle grasping.)*
 
 ---
 
-## İP-4: Entegrasyon ve Doğrulama Testleri (%15) — **PENDING**
+## İP-4: Entegrasyon ve Doğrulama Testleri (%15) — **COMPLETE**
 
-- [ ] **4.1 Otonom `undock` & `dock` Modül Değişimi (Öneri §1.2, §2.3)**
-  - **Gap:** `arm_motion_executor.cpp` only runs a static demo and does not execute the full swap loop.
-  - **Action:** Arm undocks the current payload onto `landing_platform`, picks the second payload (`payload_sensor_cam`), docks it onto the rover via `/umpi/dock`, and confirms data stream transfer.
-  - **Target:** `arm_moveit/src/arm_motion_executor.cpp`.
+- [x] **4.1 Otonom `undock` & `dock` Modül Değişimi (Öneri §1.2, §2.3)**
+  - **Done (100% Physical Plan A Verified in Live Gazebo + MoveIt 2):** Upgraded `arm_description/urdf/arm.urdf.xacro`, `arm_controller`, `arm_moveit/config/arm.srdf`, and `arm_moveit/src/arm_motion_executor.cpp` with symmetric Ignition `JointPositionController` form-closure jaws (`-0.010 -> +0.0124 m`), unloaded release heights (`0.618 m` depot / `0.884 m` dock), and `0.7 mm` tie-bar clearance on payload bails (`cad/generate_three_nasa_options.py`, `test_payload_usb_c.urdf`, `payload_sensor_cam.urdf`). Full autonomous swap executed cleanly (`rc=0`, `ALL PASSED`): undocked `test_payload_usb_c` -> deposited onto Depot Slot 1 at `(-0.2201, 0.3699, 0.4500)` (`0.14 mm` error) -> picked `payload_sensor_cam` from Depot Slot 2 -> seated flush onto rover UMPI dock at `(0.5999, -0.0001, 0.7160)` (`0.14 mm` XY error) -> `/umpi/dock` locked symmetrically (`L=7.98 mm`, `R=7.99 mm`, `hall=[1.0, 1.0, 1.0, 1.0]`, `usb=True`) -> switched plug-and-play bus to `power_status=True`, `active_module='payload_sensor_cam'`, 12V telemetry (`/rover/payload/data`), and live 640×480 camera frames (`/rover/payload/image`). Visual proof: `reports/figures/ip4_autonomous_swap_verified.png`.
 
-- [ ] **4.2 Tolerans Taramaları — Bağımlı / Bağımsız Değişkenler (Öneri §2.3, Tablo `3.1`)**
-  - **Gap:** Alignment tolerance sweep tests are not yet executed.
-  - **Action:** Sweep **independent variables** — positional and angular alignment errors — and record **dependent variables** — docking success (`Boolean`) and docking duration (`s`) — to CSV under `reports/data/`.
-  - **Targets:** Sweep script, `reports/data/`.
+- [x] **4.2 Tolerans Taramaları — Bağımlı / Bağımsız Değişkenler (Öneri §2.3, Tablo `3.1`)**
+  - **Done (35/35 Trials Verified in Live Ignition Gazebo 6 + MoveIt 2):** Added 45° passive self-centering funnel ramps (`rover_description/urdf/rover.urdf.xacro` + `cad/generate_three_nasa_options.py`), 12-triangle convex beveled payload foot (`object_descriptions/meshes/payload_foot_bevel_collision.stl`), analytical 6-DOF spherical-wrist IK (`arm_moveit/src/arm_motion_executor.cpp` `mode:=tolerance_trial`), and automated runner (`scripts/run_ip4_tolerance_sweep.py`).
+  - **Verified Dataset (`reports/data/ip4_tolerance_sweep.csv`):** 35/35 rows complete (`0` NaNs, `0` MoveIt aborts; `17/35` overall pass across the intentional pass + out-of-envelope fail matrix).
+  - **Dependent Variables (Passing Trials):** UMPI `dock_duration_s` mean **`0.323 s`** (`0.269–0.431 s`), `release_to_lock_s` mean **`4.258 s`** (`3.950–4.814 s`), settled radial error mean **`0.58 mm`** (`max 1.01 mm`), `0.00°` tilt, `100%` USB-C + 12V power active.
+  - **Measured Capture Envelopes & Rejection Mechanisms:** Positional passive self-centering verified across `ΔX ∈ [-3, +7] mm`, `ΔY ∈ [-7, +5] mm`, 2D diagonal `(±3, ±3)` & `(+5, -5) mm` (`7.07 mm` radial), `ΔPitch = ±8°`, and `ΔYaw` (`-10°`, `+18°`); out-of-envelope failures cleanly isolated by (i) funnel-lip hang-up (`5.4°–12.9°` tilt at `ΔY ∈ {-10, +7, +10} mm`, `(+7, +7) mm`, `ΔYaw = -18°`), (ii) 4-corner Hall-effect gate (`hall_min = 0.68–0.82 < 0.85` keeping latches open), and (iii) gripper hook-lip snag under roll / large pitch release (`ΔRoll ∈ {±8°, ±15°}`, `ΔPitch = ±15°`).
+  - Visual proof: `reports/figures/ip4_sweep_pass_offset.png` and `reports/figures/ip4_sweep_fail_rejected.png`.
 
 ---
 

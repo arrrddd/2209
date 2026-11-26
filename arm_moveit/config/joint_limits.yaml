@@ -31,6 +31,11 @@ joint_limits:
     max_acceleration: 5.0
   left_gripper_joint:
     has_velocity_limits: true
-    max_velocity: 1.0
+    max_velocity: 0.05
     has_acceleration_limits: true
-    max_acceleration: 2.0
+    max_acceleration: 0.2
+  right_gripper_joint:
+    has_velocity_limits: true
+    max_velocity: 0.05
+    has_acceleration_limits: true
+    max_acceleration: 0.2

@@ -8,15 +8,20 @@ from launch_ros.actions import Node
 from launch.actions import DeclareLaunchArgument, SetEnvironmentVariable
 from launch.substitutions import LaunchConfiguration
 from ament_index_python.packages import get_package_share_directory
-from launch.conditions import UnlessCondition
+from launch.conditions import IfCondition, UnlessCondition
 
 def generate_launch_description():
 
     is_sim = LaunchConfiguration('is_sim')
+    use_rviz = LaunchConfiguration('use_rviz')
     
     is_sim_arg = DeclareLaunchArgument(
         'is_sim',
         default_value='False'
+    )
+    use_rviz_arg = DeclareLaunchArgument(
+        'use_rviz',
+        default_value='true'
     )
     moveit_config = (
         MoveItConfigsBuilder("arm", package_name="arm_moveit")
@@ -43,6 +48,7 @@ def generate_launch_description():
             moveit_config.robot_description,
             {"use_sim_time": is_sim}
         ],
+        condition=UnlessCondition(is_sim),
     )
 
     joint_state_publisher = Node(
@@ -64,7 +70,9 @@ def generate_launch_description():
         parameters=[
             moveit_config.to_dict(), 
             {'use_sim_time': is_sim},
-            {'publish_robot_description_semantic': True}
+            {'publish_robot_description_semantic': True},
+            {'trajectory_execution.allowed_execution_duration_scaling': 4.0},
+            {'trajectory_execution.allowed_goal_duration_margin': 5.0},
         ],
     )
 
@@ -87,6 +95,7 @@ def generate_launch_description():
             moveit_config.joint_limits,
             {"use_sim_time": is_sim}
         ],
+        condition=IfCondition(use_rviz),
     )
 
     return LaunchDescription(
@@ -94,6 +103,7 @@ def generate_launch_description():
             SetEnvironmentVariable(name='LC_NUMERIC', value='en_US.UTF-8'),
             SetEnvironmentVariable(name='LC_ALL', value='en_US.UTF-8'),
             is_sim_arg,
+            use_rviz_arg,
             robot_state_publisher,
             joint_state_publisher,
             move_group_node, 

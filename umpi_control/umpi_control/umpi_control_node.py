@@ -151,10 +151,12 @@ class UMPIControlNode(Node):
         # 5. Joint States (Real-time feedback of latch pin travel)
         self.declare_parameter('joint_states_topic', '/rover/joint_states')
         self.declare_parameter('latch_command_topic', '/rover/latch_controller/commands')
+        self.declare_parameter('latch_left_command_topic', '/rover/latch_left_cmd')
         self.declare_parameter('latch_right_command_topic', '/rover/latch_right_cmd')
 
         joint_states_topic = self.get_parameter('joint_states_topic').get_parameter_value().string_value
         latch_command_topic = self.get_parameter('latch_command_topic').get_parameter_value().string_value
+        latch_left_command_topic = self.get_parameter('latch_left_command_topic').get_parameter_value().string_value
         latch_right_command_topic = self.get_parameter('latch_right_command_topic').get_parameter_value().string_value
 
         self.sub_joints = self.create_subscription(
@@ -179,6 +181,11 @@ class UMPIControlNode(Node):
         self.latch_pub = self.create_publisher(
             Float64MultiArray,
             latch_command_topic,
+            10,
+        )
+        self.latch_left_pub = self.create_publisher(
+            Float64,
+            latch_left_command_topic,
             10,
         )
         self.latch_right_pub = self.create_publisher(
@@ -306,9 +313,14 @@ class UMPIControlNode(Node):
                 self.current_pin_pos = msg.position[idx]
 
     def _command_pins(self, target_pos: float):
-        cmd_left = Float64MultiArray()
-        cmd_left.data = [float(target_pos)]
-        self.latch_pub.publish(cmd_left)
+        cmd_left_arr = Float64MultiArray()
+        cmd_left_arr.data = [float(target_pos)]
+        self.latch_pub.publish(cmd_left_arr)
+
+        if hasattr(self, 'latch_left_pub') and self.latch_left_pub is not None:
+            cmd_left = Float64()
+            cmd_left.data = float(target_pos)
+            self.latch_left_pub.publish(cmd_left)
 
         cmd_right = Float64()
         cmd_right.data = float(target_pos)
@@ -391,7 +403,7 @@ class UMPIControlNode(Node):
 
         # Extract goals and apply fallback defaults
         timeout_alignment = goal.timeout_alignment_sec if goal.timeout_alignment_sec > 0.0 else 10.0
-        timeout_latch = goal.timeout_latch_travel_sec if goal.timeout_latch_travel_sec > 0.0 else 3.0
+        timeout_latch = goal.timeout_latch_travel_sec if goal.timeout_latch_travel_sec > 0.0 else 5.0
         timeout_usb = goal.timeout_usb_handshake_sec if goal.timeout_usb_handshake_sec > 0.0 else 2.0
         min_signal = goal.min_signal_threshold if goal.min_signal_threshold > 0.0 else 0.85
         max_tilt = goal.max_tilt_disparity if goal.max_tilt_disparity > 0.0 else 0.15

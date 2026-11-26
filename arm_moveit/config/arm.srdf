@@ -41,11 +41,13 @@
     </group_state>
 
     <group_state name="open" group="gripper">
-        <joint name="left_gripper_joint" value="0.5"/>
+        <joint name="left_gripper_joint" value="-0.010"/>
+        <joint name="right_gripper_joint" value="-0.010"/>
     </group_state>
 
     <group_state name="closed" group="gripper">
-        <joint name="left_gripper_joint" value="0.0"/>
+        <joint name="left_gripper_joint" value="0.0124"/>
+        <joint name="right_gripper_joint" value="0.0124"/>
     </group_state>
 
     <!-- ==================== END EFFECTOR DEFINITION ==================== -->

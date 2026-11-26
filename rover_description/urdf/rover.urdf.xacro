@@ -28,16 +28,30 @@
     </plugin>
   </gazebo>
 
-  <!-- Native Ignition JointPositionController for right latch hook -->
+  <!-- Native Ignition JointPositionControllers for symmetric twin latch hooks -->
+  <gazebo>
+    <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
+      <joint_name>latch_pin_left_joint</joint_name>
+      <topic>/rover/latch_left_cmd</topic>
+      <p_gain>2000.0</p_gain>
+      <i_gain>100.0</i_gain>
+      <d_gain>20.0</d_gain>
+      <i_max>20.0</i_max>
+      <i_min>-20.0</i_min>
+      <cmd_max>100.0</cmd_max>
+      <cmd_min>-100.0</cmd_min>
+    </plugin>
+  </gazebo>
+
   <gazebo>
     <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
       <joint_name>latch_pin_right_joint</joint_name>
       <topic>/rover/latch_right_cmd</topic>
-      <p_gain>500.0</p_gain>
-      <i_gain>10.0</i_gain>
-      <d_gain>5.0</d_gain>
-      <i_max>10.0</i_max>
-      <i_min>-10.0</i_min>
+      <p_gain>2000.0</p_gain>
+      <i_gain>100.0</i_gain>
+      <d_gain>20.0</d_gain>
+      <i_max>20.0</i_max>
+      <i_min>-20.0</i_min>
       <cmd_max>100.0</cmd_max>
       <cmd_min>-100.0</cmd_min>
     </plugin>
@@ -90,13 +104,58 @@
       </geometry>
       <material name="cylinder_gray"/>
     </visual>
+    <!-- Exact Option B Multi-Box Collision Proxies with 45-deg Passive Funnel Ramps (keeps high-detail STL visual) -->
+    <!-- Dock deck base (Z = 0.000..0.016 m) -->
     <collision>
-      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <origin xyz="0 0 0.008" rpy="0 0 0"/>
       <geometry>
-        <mesh filename="package://rover_description/meshes/dock_cylinder.stl"/>
+        <box size="0.090 0.080 0.016"/>
+      </geometry>
+    </collision>
+    <!-- 45-deg outward-tilted self-centering funnel ramps framing the 47.6 x 58.2 mm pocket entry -->
+    <collision>
+      <origin xyz="0.0 0.02875 0.01954" rpy="-0.7854 0 0"/>
+      <geometry>
+        <box size="0.056 0.002 0.012"/>
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.0 -0.02875 0.01954" rpy="0.7854 0 0"/>
+      <geometry>
+        <box size="0.056 0.002 0.012"/>
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.03405 0.0 0.01954" rpy="0 0.7854 0"/>
+      <geometry>
+        <box size="0.002 0.016 0.012"/>
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="-0.03405 0.0 0.01954" rpy="0 -0.7854 0"/>
+      <geometry>
+        <box size="0.002 0.016 0.012"/>
+      </geometry>
+    </collision>
+    <!-- Guide tower top tie bars (|X| = 40.5..45.5 mm, Z = 0.0262..0.0282 m, 6.7 mm clear of ±33.8 mm bails) -->
+    <collision>
+      <origin xyz="0.0430 0 0.0272" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.005 0.050 0.002"/>
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="-0.0430 0 0.0272" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.005 0.050 0.002"/>
       </geometry>
     </collision>
   </link>
+
+  <gazebo reference="center_cylinder">
+    <mu1>0.12</mu1>
+    <mu2>0.12</mu2>
+  </gazebo>
 
   <!-- Mounted flush on the chassis top plate (Z = 0.25 m) -->
   <joint name="center_cylinder_joint" type="fixed">
@@ -136,10 +195,17 @@
       </geometry>
       <material name="latch_orange"/>
     </visual>
+    <!-- Twin L-hook prong collision boxes (X_local=10.0..15.5 mm, Z_dock=23.2..25.7 mm) -->
     <collision>
-      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <origin xyz="0.01275 0.0145 0.00325" rpy="0 0 0"/>
       <geometry>
-        <mesh filename="package://rover_description/meshes/sliding_latch_pin.stl"/>
+        <box size="0.0055 0.0070 0.0025"/>
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.01275 -0.0145 0.00325" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.0055 0.0070 0.0025"/>
       </geometry>
     </collision>
   </link>
@@ -150,7 +216,7 @@
     <child link="latch_pin_left"/>
     <axis xyz="1 0 0"/>
     <limit lower="0.0" upper="0.008" effort="100.0" velocity="0.05"/>
-    <dynamics damping="5.0" friction="0.5"/>
+    <dynamics damping="1.0" friction="0.05"/>
   </joint>
 
   <!-- Active Option B Twin-Pronged L-Hook Yoke (Right Side, Mirrored Frame rpy="0 0 pi", 0.0 -> 0.008 m inward) -->
@@ -168,10 +234,17 @@
       </geometry>
       <material name="latch_orange"/>
     </visual>
+    <!-- Twin L-hook prong collision boxes (X_local=10.0..15.5 mm, Z_dock=23.2..25.7 mm) -->
     <collision>
-      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <origin xyz="0.01275 0.0145 0.00325" rpy="0 0 0"/>
       <geometry>
-        <mesh filename="package://rover_description/meshes/sliding_latch_pin.stl"/>
+        <box size="0.0055 0.0070 0.0025"/>
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.01275 -0.0145 0.00325" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.0055 0.0070 0.0025"/>
       </geometry>
     </collision>
   </link>
@@ -269,7 +342,6 @@
     </hardware>
 
     <joint name="latch_pin_left_joint">
-      <command_interface name="position"/>
       <state_interface name="position">
         <param name="initial_value">0.0</param>
       </state_interface>

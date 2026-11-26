@@ -38,10 +38,41 @@
       </geometry>
       <material name="payload_teal"/>
     </visual>
+    <!-- Option B Multi-Box Body & Capture Bail Collisions (keeps high-detail STL visual) -->
+    <collision>
+      <origin xyz="0 0 0.0161" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.060 0.050 0.0278"/>
+      </geometry>
+    </collision>
     <collision>
       <origin xyz="0 0 0" rpy="0 0 0"/>
       <geometry>
-        <mesh filename="package://object_descriptions/meshes/payload_sensor_cam.stl" scale="1 1 1"/>
+        <mesh filename="package://object_descriptions/meshes/payload_foot_bevel_collision.stl" scale="1 1 1"/>
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.0318 0.0145 0.0046" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.0040 0.0080 0.0048"/>
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.0318 -0.0145 0.0046" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.0040 0.0080 0.0048"/>
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="-0.0318 0.0145 0.0046" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.0040 0.0080 0.0048"/>
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="-0.0318 -0.0145 0.0046" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.0040 0.0080 0.0048"/>
       </geometry>
     </collision>
 
@@ -114,6 +145,11 @@
     <parent link="base_link"/>
     <child link="camera_link"/>
   </joint>
+
+  <gazebo reference="base_link">
+    <mu1>0.18</mu1>
+    <mu2>0.18</mu2>
+  </gazebo>
 
   <gazebo reference="camera_link">
     <sensor name="payload_camera" type="camera">
