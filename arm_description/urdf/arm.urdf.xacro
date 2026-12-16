@@ -247,36 +247,36 @@
     </collision>
   </link>
 
-  <!-- Left Finger (Dual-Actuated Form-Closure Jaw: -0.010m = 47mm lip gap, +0.0124m = closed) -->
+  <!-- Left Finger (Dual-Actuated Form-Closure Jaw: -0.022m = 78mm open clearance, +0.0124m = closed) -->
   <joint name="left_gripper_joint" type="prismatic">
     <origin xyz="0.04 0.025 0.0" rpy="0 0 0"/>
     <parent link="end_effector"/>
     <child link="left_gripper"/>
     <axis xyz="0 -1 0"/>
-    <limit lower="-0.010" upper="0.018" effort="60.0" velocity="0.05"/>
+    <limit lower="-0.022" upper="0.018" effort="60.0" velocity="0.12"/>
     <dynamics damping="2.0" friction="0.1"/>
   </joint>
 
   <link name="left_gripper">
-    <xacro:box_inertia mass="0.08" x="0.07" y="0.01" z="0.02"/>
+    <xacro:box_inertia mass="0.08" x="0.07" y="0.01" z="0.034"/>
     <visual>
-      <geometry><box size="0.07 0.01 0.02"/></geometry>
+      <geometry><box size="0.07 0.01 0.034"/></geometry>
       <origin xyz="0.035 0 0"/>
       <material name="gray"/>
     </visual>
     <collision>
-      <geometry><box size="0.07 0.01 0.02"/></geometry>
+      <geometry><box size="0.07 0.01 0.034"/></geometry>
       <origin xyz="0.035 0 0"/>
     </collision>
-    <!-- Inward form-closure hook shelf lip -->
+    <!-- Low-profile inward form-closure hook shelf lip (3.0 mm protrusion, 34 mm width) -->
     <visual>
-      <geometry><box size="0.010 0.0065 0.020"/></geometry>
-      <origin xyz="0.063 -0.00825 0"/>
+      <geometry><box size="0.008 0.0030 0.034"/></geometry>
+      <origin xyz="0.062 -0.0065 0"/>
       <material name="dark_gray"/>
     </visual>
     <collision>
-      <geometry><box size="0.010 0.0065 0.020"/></geometry>
-      <origin xyz="0.063 -0.00825 0"/>
+      <geometry><box size="0.008 0.0030 0.034"/></geometry>
+      <origin xyz="0.062 -0.0065 0"/>
     </collision>
   </link>
 
@@ -286,30 +286,30 @@
     <parent link="end_effector"/>
     <child link="right_gripper"/>
     <axis xyz="0 1 0"/>
-    <limit lower="-0.010" upper="0.018" effort="60.0" velocity="0.05"/>
+    <limit lower="-0.022" upper="0.018" effort="60.0" velocity="0.12"/>
     <dynamics damping="2.0" friction="0.1"/>
   </joint>
 
   <link name="right_gripper">
-    <xacro:box_inertia mass="0.08" x="0.07" y="0.01" z="0.02"/>
+    <xacro:box_inertia mass="0.08" x="0.07" y="0.01" z="0.034"/>
     <visual>
-      <geometry><box size="0.07 0.01 0.02"/></geometry>
+      <geometry><box size="0.07 0.01 0.034"/></geometry>
       <origin xyz="0.035 0 0"/>
       <material name="gray"/>
     </visual>
     <collision>
-      <geometry><box size="0.07 0.01 0.02"/></geometry>
+      <geometry><box size="0.07 0.01 0.034"/></geometry>
       <origin xyz="0.035 0 0"/>
     </collision>
-    <!-- Inward form-closure hook shelf lip -->
+    <!-- Low-profile inward form-closure hook shelf lip (3.0 mm protrusion, 34 mm width) -->
     <visual>
-      <geometry><box size="0.010 0.0065 0.020"/></geometry>
-      <origin xyz="0.063 0.00825 0"/>
+      <geometry><box size="0.008 0.0030 0.034"/></geometry>
+      <origin xyz="0.062 0.0065 0"/>
       <material name="dark_gray"/>
     </visual>
     <collision>
-      <geometry><box size="0.010 0.0065 0.020"/></geometry>
-      <origin xyz="0.063 0.00825 0"/>
+      <geometry><box size="0.008 0.0030 0.034"/></geometry>
+      <origin xyz="0.062 0.0065 0"/>
     </collision>
   </link>
 
@@ -363,8 +363,8 @@
 
   <!-- ==================== GAZEBO SURFACE PROPERTIES ==================== -->
   <gazebo reference="left_gripper">
-    <mu1>0.3</mu1>
-    <mu2>0.3</mu2>
+    <mu1>0.05</mu1>
+    <mu2>0.05</mu2>
     <kp>1000000.0</kp>
     <kd>10.0</kd>
     <minDepth>0.001</minDepth>
@@ -372,8 +372,8 @@
   </gazebo>
 
   <gazebo reference="right_gripper">
-    <mu1>0.3</mu1>
-    <mu2>0.3</mu2>
+    <mu1>0.05</mu1>
+    <mu2>0.05</mu2>
     <kp>1000000.0</kp>
     <kd>10.0</kd>
     <minDepth>0.001</minDepth>

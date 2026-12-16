@@ -220,6 +220,7 @@ class HallSensorSimulatorNode(Node):
 
         # Model poses keyed by model name from Gazebo pose stream
         self.payload_poses: dict[str, Pose] = {}
+        self.rover_pose: Optional[Pose] = None
 
         self.sub_world_poses = self.create_subscription(
             TFMessage,
@@ -258,6 +259,17 @@ class HallSensorSimulatorNode(Node):
         tracked_set = set(self.tracked_payloads)
         for tf in msg.transforms:
             name = tf.child_frame_id
+            if name == 'rover':
+                rpose = Pose()
+                rpose.position.x = tf.transform.translation.x
+                rpose.position.y = tf.transform.translation.y
+                rpose.position.z = tf.transform.translation.z
+                rpose.orientation.x = tf.transform.rotation.x
+                rpose.orientation.y = tf.transform.rotation.y
+                rpose.orientation.z = tf.transform.rotation.z
+                rpose.orientation.w = tf.transform.rotation.w
+                self.rover_pose = rpose
+                continue
             matched = name if '/' not in name else name.split('/')[0]
             if tracked_set:
                 if matched not in tracked_set:
@@ -278,6 +290,15 @@ class HallSensorSimulatorNode(Node):
     def _lookup_sensor_positions_and_rover_quat(
         self,
     ) -> Tuple[list[Vec3], Quat]:
+        if self.rover_pose is not None:
+            r_pos = self.rover_pose.position
+            rover_quat = normalize_quaternion(_quat_from_ros(self.rover_pose.orientation))
+            sensor_positions: list[Vec3] = []
+            for ox, oy in self.corner_offsets:
+                dx, dy, dz = rotate_vector_by_quaternion((ox, oy, 0.264), rover_quat)
+                sensor_positions.append((float(r_pos.x) + dx, float(r_pos.y) + dy, float(r_pos.z) + dz))
+            return sensor_positions, rover_quat
+
         sensor_positions: list[Vec3] = []
         rover_quat: Optional[Quat] = None
 

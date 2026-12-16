@@ -41,8 +41,8 @@
     </group_state>
 
     <group_state name="open" group="gripper">
-        <joint name="left_gripper_joint" value="-0.010"/>
-        <joint name="right_gripper_joint" value="-0.010"/>
+        <joint name="left_gripper_joint" value="-0.022"/>
+        <joint name="right_gripper_joint" value="-0.022"/>
     </group_state>
 
     <group_state name="closed" group="gripper">

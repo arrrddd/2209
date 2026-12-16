@@ -41,19 +41,20 @@ def format_trigger_result(
 
 
 class PayloadPowerDataGate:
-    """Pure-Python plug-and-play power & high-speed data router for locked USB-C payloads."""
+    """Pure-Python plug-and-play power & high-speed data router for locked USB-C + 2-pin 12V DC payloads."""
 
     def __init__(self, power_bus_v: float = 12.0):
         self.power_bus_v = float(power_bus_v)
         self.is_locked = False
         self.usb_connected = False
+        self.dc_power_connected = False
         self.active_module = ''
         self.camera_frames_forwarded = 0
         self.camera_frames_blocked = 0
 
     def is_powered(self) -> bool:
-        """True only when mechanical latches are locked AND physical USB-C link is seated."""
-        return bool(self.is_locked and self.usb_connected)
+        """True only when latches are locked AND both USB-C data/control and 2-pin 12V DC contacts are mated."""
+        return bool(self.is_locked and self.usb_connected and self.dc_power_connected)
 
     def effective_module(self) -> str:
         """Return active payload module name when powered, else empty string."""
@@ -85,6 +86,7 @@ class PayloadPowerDataGate:
             'module': self.effective_module() or 'unknown_usb_c_payload',
             'power_bus_v': self.power_bus_v,
             'usb_link': True,
+            'dc_power_link': bool(self.dc_power_connected),
             'locked': True,
             'camera_frames_forwarded': self.camera_frames_forwarded,
         }, sort_keys=True)
@@ -106,6 +108,7 @@ class UMPIControlNode(Node):
         self.sensor_strengths = [0.0, 0.0, 0.0, 0.0]  # [FL, FR, RL, RR] (0.0 to 1.0)
         self.current_pin_pos = 0.0
         self.usb_connected = False
+        self.dc_power_connected = False
         self.is_locked = False
         self.gate = PayloadPowerDataGate(power_bus_v=12.0)
 
@@ -126,6 +129,15 @@ class UMPIControlNode(Node):
             Bool,
             '/rover/sensors/usb_connected',
             self._usb_cb,
+            10,
+            callback_group=self.cb_group,
+        )
+
+        # 2b. Compact 2-Pin 12V DC Power Connector Link (XT30/Blade)
+        self.sub_dc_power = self.create_subscription(
+            Bool,
+            '/rover/sensors/dc_power_connected',
+            self._dc_power_cb,
             10,
             callback_group=self.cb_group,
         )
@@ -264,11 +276,13 @@ class UMPIControlNode(Node):
     def _sync_gate_and_publish(self):
         self.gate.is_locked = bool(self.is_locked)
         self.gate.usb_connected = bool(self.usb_connected)
+        self.gate.dc_power_connected = bool(self.dc_power_connected)
         self._publish_payload_interface_status()
 
     def _publish_payload_interface_status(self):
         self.gate.is_locked = bool(self.is_locked)
         self.gate.usb_connected = bool(self.usb_connected)
+        self.gate.dc_power_connected = bool(self.dc_power_connected)
         powered = self.gate.is_powered()
 
         msg_power = Bool()
@@ -293,6 +307,14 @@ class UMPIControlNode(Node):
         changed = new_state != self.usb_connected
         self.usb_connected = new_state
         self.gate.usb_connected = new_state
+        if changed and not new_state:
+            self._sync_gate_and_publish()
+
+    def _dc_power_cb(self, msg: Bool):
+        new_state = bool(msg.data)
+        changed = new_state != self.dc_power_connected
+        self.dc_power_connected = new_state
+        self.gate.dc_power_connected = new_state
         if changed and not new_state:
             self._sync_gate_and_publish()
 
@@ -540,15 +562,15 @@ class UMPIControlNode(Node):
             time.sleep(0.05)
 
         # ----------------------------------------------------------------------
-        # PHASE 3: VERIFYING USB INTERFACE
+        # PHASE 3: VERIFYING USB-C & 2-PIN 12V DC POWER INTERFACE
         # ----------------------------------------------------------------------
         feedback.current_state = UmpiDock.Feedback.STATE_VERIFYING_USB
         phase3_start = time.time()
 
-        while not self.usb_connected:
+        while not (self.usb_connected and self.dc_power_connected):
             elapsed_usb = time.time() - phase3_start
             if elapsed_usb > timeout_usb:
-                self.get_logger().warn('USB electrical connection timed out, but mechanical latch is secure.')
+                self.get_logger().warn('USB-C / 12V DC electrical connection timed out, but mechanical latch is secure.')
                 result.error_code = UmpiDock.Result.ERR_TIMEOUT_USB_HANDSHAKE
                 break
 
@@ -565,14 +587,14 @@ class UMPIControlNode(Node):
 
         feedback.current_state = UmpiDock.Feedback.STATE_COMPLETED
         feedback.progress_percentage = 100.0
-        feedback.usb_link_detected = self.usb_connected
+        feedback.usb_link_detected = bool(self.usb_connected and self.dc_power_connected)
         goal_handle.publish_feedback(feedback)
 
         result.success = True
         if result.error_code == UmpiDock.Result.ERR_NONE:
-            result.message = 'Payload fully seated, latched, and USB verified (12V power & data active).'
+            result.message = 'Payload fully seated, latched, and USB-C + 2-pin 12V DC verified (power & data active).'
         else:
-            result.message = 'Payload mechanically locked (USB handshake warning).'
+            result.message = 'Payload mechanically locked (USB-C / DC power handshake warning).'
 
         result.total_duration_sec = float(time.time() - start_time)
         goal_handle.succeed()

@@ -138,17 +138,29 @@
     <child link="usb_c_male_tip_link"/>
   </joint>
 
-  <!-- Forward-Looking Optical Sensor Camera Link -->
+  <!-- 2-Pin 12V DC (XT30/Blade) Male Pin Tip Reference Frame (6.45 mm below mount_z = 0.0 at Y = +12.5 mm) -->
+  <link name="dc_power_male_tip_link"/>
+  <joint name="dc_power_male_tip_joint" type="fixed">
+    <origin xyz="0.0 0.0125 -0.00645" rpy="0 0 0"/>
+    <parent link="base_link"/>
+    <child link="dc_power_male_tip_link"/>
+  </joint>
+
+  <!-- Optical Sensor Camera Link (above top edge at +Y=24mm, angled toward 6-DOF arm & depot) -->
   <link name="camera_link"/>
   <joint name="camera_joint" type="fixed">
-    <origin xyz="0.036 0.0 0.0195" rpy="0 0 0"/>
+    <origin xyz="0.000 0.024 0.036" rpy="0.0 -0.04 1.97"/>
     <parent link="base_link"/>
     <child link="camera_link"/>
   </joint>
 
   <gazebo reference="base_link">
-    <mu1>0.18</mu1>
-    <mu2>0.18</mu2>
+    <mu1>0.08</mu1>
+    <mu2>0.08</mu2>
+    <kp>50000.0</kp>
+    <kd>500.0</kd>
+    <minDepth>0.0005</minDepth>
+    <maxVel>0.02</maxVel>
   </gazebo>
 
   <gazebo reference="camera_link">

@@ -305,6 +305,8 @@ def generate_launch_description():
             "/payload_sensor_cam/image@sensor_msgs/msg/Image[ignition.msgs.Image",
             "/rover/latch_left_cmd@std_msgs/msg/Float64]ignition.msgs.Double",
             "/rover/latch_right_cmd@std_msgs/msg/Float64]ignition.msgs.Double",
+            "/rover/cmd_vel@geometry_msgs/msg/Twist]ignition.msgs.Twist",
+            "/rover/odom@nav_msgs/msg/Odometry[ignition.msgs.Odometry",
             "/arm/gripper_left_cmd@std_msgs/msg/Float64]ignition.msgs.Double",
             "/arm/gripper_right_cmd@std_msgs/msg/Float64]ignition.msgs.Double",
         ],

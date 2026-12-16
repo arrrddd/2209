@@ -110,55 +110,7 @@ public:
 
     bool solveTopDownIK(double world_x, double world_y, double world_z_ee, std::vector<double>& q_out) const
     {
-        // Arm base_link spawned at (0.16, 1.03, 0.45) in world frame
-        constexpr double ARM_BASE_X = 0.16;
-        constexpr double ARM_BASE_Y = 1.03;
-        constexpr double ARM_BASE_Z = 0.45;
-        constexpr double SHOULDER_Z = 0.21;  // j1 (0.06) + j2 (0.15)
-        constexpr double L2 = 0.60;
-        constexpr double L3 = 0.61;          // 0.56 (l3->l4) + 0.05 (l4->l5)
-        constexpr double EE_OFFSET = 0.04;   // l5->end_effector
-
-        const double px = world_x - ARM_BASE_X;
-        const double py = world_y - ARM_BASE_Y;
-        const double pz = world_z_ee - ARM_BASE_Z;
-
-        // With R_ee = R_y(+pi/2), +X_ee points -Z_world, so wrist center j5 is +0.04 m above end_effector
-        const double pw_z = pz + EE_OFFSET;
-        const double r = std::hypot(px, py);
-        const double z = pw_z - SHOULDER_Z;
-        const double d = std::hypot(r, z);
-
-        const double cos_q3 = (d * d - L2 * L2 - L3 * L3) / (2.0 * L2 * L3);
-        if (std::abs(cos_q3) > 1.0) {
-            RCLCPP_ERROR(
-                node_->get_logger(),
-                "TopDownIK unreachable for world=(%.3f, %.3f, %.3f), d=%.4f > %.4f",
-                world_x, world_y, world_z_ee, d, L2 + L3);
-            return false;
-        }
-
-        const double q1 = std::atan2(py, px);
-        const double q3 = std::acos(cos_q3);  // elbow-up branch (q3 > 0)
-        const double alpha = std::atan2(-z, r);
-        const double beta = std::atan2(L3 * std::sin(q3), L2 + L3 * std::cos(q3));
-        const double q2 = alpha - beta;
-        const double q4 = 0.0;
-        const double q5 = M_PI / 2.0 - (q2 + q3);
-        const double q6 = q1;
-
-        // Validate URDF joint limits
-        if (std::abs(q1) > M_PI || std::abs(q2) > 2.35 || std::abs(q3) > 2.60 ||
-            std::abs(q5) > 2.00 || std::abs(q6) > 2.0 * M_PI) {
-            RCLCPP_ERROR(
-                node_->get_logger(),
-                "TopDownIK exceeded joint limits for world=(%.3f, %.3f, %.3f): q=[%.3f, %.3f, %.3f, %.3f, %.3f, %.3f]",
-                world_x, world_y, world_z_ee, q1, q2, q3, q4, q5, q6);
-            return false;
-        }
-
-        q_out = {q1, q2, q3, q4, q5, q6};
-        return true;
+        return solve6DofIK(world_x, world_y, world_z_ee, 0.0, 0.0, 0.0, q_out);
     }
 
     static std::array<double, 3> computeTopDownXAxisWorld(double droll_deg, double dpitch_deg, double dyaw_deg)
@@ -258,7 +210,7 @@ public:
         }
         const Mat3 r_w = mul(r_0_3_t, r_des);
         const double c5 = std::max(-1.0, std::min(1.0, r_w[0][0]));
-        const double q5 = std::acos(c5);
+        double q5 = std::acos(c5);
         double q4 = 0.0;
         double q6 = 0.0;
         if (std::abs(std::sin(q5)) < 1e-6) {
@@ -266,6 +218,11 @@ public:
         } else {
             q4 = std::atan2(r_w[1][0], -r_w[2][0]);
             q6 = std::atan2(r_w[0][1], r_w[0][2]);
+            if (std::abs(q4) > M_PI / 2.0) {
+                q5 = -q5;
+                q4 = std::atan2(-r_w[1][0], r_w[2][0]);
+                q6 = std::atan2(-r_w[0][1], -r_w[0][2]);
+            }
         }
 
         if (std::abs(q1) > M_PI || std::abs(q2) > 2.35 || std::abs(q3) > 2.60 ||
@@ -335,32 +292,7 @@ public:
 
     bool moveToWorldTopDown(double wx, double wy, double wz_ee, double vel_scale = 0.35)
     {
-        std::vector<double> q;
-        if (!solveTopDownIK(wx, wy, wz_ee, q)) {
-            return false;
-        }
-
-        RCLCPP_INFO(
-            node_->get_logger(),
-            "Moving top-down to world=(%.3f, %.3f, %.3f) | vel=%.2f | q=[%.3f, %.3f, %.3f, 0.000, %.3f, %.3f]",
-            wx, wy, wz_ee, vel_scale, q[0], q[1], q[2], q[4], q[5]);
-
-        arm_group_.setMaxVelocityScalingFactor(vel_scale);
-        arm_group_.setMaxAccelerationScalingFactor(vel_scale);
-        arm_group_.setStartStateToCurrentState();
-        arm_group_.setJointValueTarget(q);
-
-        moveit::planning_interface::MoveGroupInterface::Plan plan;
-        if (arm_group_.plan(plan) == moveit::core::MoveItErrorCode::SUCCESS) {
-            if (arm_group_.execute(plan) == moveit::core::MoveItErrorCode::SUCCESS) {
-                return waitForArmSettled(q, 0.004, 5000);
-            }
-            return false;
-        }
-        RCLCPP_ERROR(
-            node_->get_logger(),
-            "Failed to plan top-down move to world=(%.3f, %.3f, %.3f)", wx, wy, wz_ee);
-        return false;
+        return moveToWorldPose6Dof(wx, wy, wz_ee, 0.0, 0.0, 0.0, vel_scale);
     }
 
     bool executeCartesianToWorldTopDown(double wx, double wy, double wz_ee, double vel_scale = 0.20)
@@ -460,7 +392,7 @@ public:
     {
         RCLCPP_INFO(node_->get_logger(), "Setting gripper to named state: %s", state_name.c_str());
         if (state_name == "open") {
-            return setGripperPosition(-0.010);
+            return setGripperPosition(-0.022);
         }
         return setGripperPosition(0.0124);
     }
@@ -676,7 +608,7 @@ int main(int argc, char** argv)
         const double tx = 0.60 + err_x_mm / 1000.0;
         const double ty = 0.00 + err_y_mm / 1000.0;
         const double max_tilt_rad = std::max(std::abs(err_roll_deg), std::abs(err_pitch_deg)) * M_PI / 180.0;
-        const double z_payload_release = 0.716 + 0.011 + 0.030 * std::sin(max_tilt_rad);
+        const double z_payload_release = 0.716 + 0.010 + 0.030 * std::sin(max_tilt_rad);
         const auto x_ee = ArmMotionExecutor::computeTopDownXAxisWorld(err_roll_deg, err_pitch_deg, err_yaw_deg);
         const double ee_x = tx - 0.173 * x_ee[0];
         const double ee_y = ty - 0.173 * x_ee[1];
@@ -690,7 +622,7 @@ int main(int argc, char** argv)
         const auto t_release = std::chrono::steady_clock::now();
         prep_ok = prep_ok && executor.setGripperState("open");
         rclcpp::sleep_for(std::chrono::milliseconds(1200));
-        prep_ok = prep_ok && executor.moveToWorldTopDown(tx, ty, 0.987, trial_free_vel);
+        prep_ok = prep_ok && executor.moveToWorldPose6Dof(tx, ty, 0.987, err_roll_deg, err_pitch_deg, err_yaw_deg, trial_free_vel);
 
         if (!prep_ok) {
             executor.setGripperState("open");

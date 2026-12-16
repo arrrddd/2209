@@ -177,6 +177,7 @@ def _make_node(mod: Any):
     node.sensor_strengths = [0.0, 0.0, 0.0, 0.0]
     node.current_pin_pos = 0.0
     node.usb_connected = False
+    node.dc_power_connected = False
     node.is_locked = False
     node.gate = mod.PayloadPowerDataGate(power_bus_v=12.0)
 
@@ -208,6 +209,7 @@ def test_nominal_dock_succeeds_and_activates_power_data(umpi_mod):
     node = _make_node(umpi_mod)
     node.sensor_strengths = [0.95, 0.96, 0.94, 0.95]
     node.usb_connected = True
+    node.dc_power_connected = True
     node.gate.active_module = 'payload_sensor_cam'
 
     def advance_pin(msg):
@@ -389,9 +391,11 @@ def test_undock_retracts_pins_and_isolates_power_immediately(umpi_mod):
     node = _make_node(umpi_mod)
     node.is_locked = True
     node.usb_connected = True
+    node.dc_power_connected = True
     node.current_pin_pos = 0.008
     node.gate.is_locked = True
     node.gate.usb_connected = True
+    node.gate.dc_power_connected = True
     node.gate.active_module = 'payload_sensor_cam'
     assert node.gate.is_powered() is True
 
@@ -427,6 +431,7 @@ def test_plug_and_play_gate_and_trigger_result_formatting(umpi_mod):
 
     gate.is_locked = True
     gate.usb_connected = True
+    gate.dc_power_connected = True
     gate.active_module = 'payload_sensor_cam'
     assert gate.is_powered() is True
     assert gate.record_camera_frame() is True
@@ -436,6 +441,12 @@ def test_plug_and_play_gate_and_trigger_result_formatting(umpi_mod):
     assert parsed['module'] == 'payload_sensor_cam'
     assert parsed['power_bus_v'] == 12.0
     assert parsed['usb_link'] is True
+    assert parsed['dc_power_link'] is True
+
+    gate.dc_power_connected = False
+    assert gate.is_powered() is False
+    assert gate.record_camera_frame() is False
+    gate.dc_power_connected = True
 
     gate.active_module = 'test_payload_usb_c'
     assert gate.is_powered() is True
@@ -447,3 +458,85 @@ def test_plug_and_play_gate_and_trigger_result_formatting(umpi_mod):
 
     assert umpi_mod.format_trigger_result(True, 'done', 0) == (True, 'done')
     assert umpi_mod.format_trigger_result(False, 'stall', 5) == (False, '[ERR 5] stall')
+
+
+def test_dc_power_disconnected_blocks_12v_power_even_when_usb_and_latch_ok(umpi_mod):
+    node = _make_node(umpi_mod)
+    node.sensor_strengths = [0.96, 0.96, 0.96, 0.96]
+    node.usb_connected = True
+    node.dc_power_connected = False
+    node.gate.active_module = 'payload_sensor_cam'
+
+    def advance_pin(msg):
+        if msg.data and abs(msg.data[0] - 0.008) < 1e-6:
+            node.current_pin_pos = 0.008
+
+    node.latch_pub.on_publish = advance_pin
+    gh = _FakeGoalHandle(
+        _make_goal(
+            umpi_mod,
+            umpi_mod.UmpiDock.Goal.CMD_DOCK,
+            timeout_usb_handshake_sec=0.15,
+        )
+    )
+
+    res = asyncio.run(node.execute_callback(gh))
+
+    assert gh.status == 'SUCCEEDED'
+    assert res.success is True
+    assert res.error_code == umpi_mod.UmpiDock.Result.ERR_TIMEOUT_USB_HANDSHAKE
+    assert node.is_locked is True
+    assert node.gate.is_powered() is False
+    assert node.payload_power_pub.published[-1].data is False
+
+
+def test_dc_power_contact_distance_computation():
+    import math
+    usb_sim_path = (
+        Path(__file__).resolve().parents[2]
+        / 'arm_controller'
+        / 'arm_controller'
+        / 'usb_connector_simulator_node.py'
+    )
+    hall_sim_path = (
+        Path(__file__).resolve().parents[2]
+        / 'arm_controller'
+        / 'arm_controller'
+        / 'hall_sensor_simulator_node.py'
+    )
+    # Minimal package stub so `from arm_controller.hall_sensor_simulator_node import ...` works standalone
+    pkg_name = 'arm_controller'
+    if pkg_name not in sys.modules:
+        import types
+        sys.modules[pkg_name] = types.ModuleType(pkg_name)
+    h_spec = importlib.util.spec_from_file_location('arm_controller.hall_sensor_simulator_node', hall_sim_path)
+    h_mod = importlib.util.module_from_spec(h_spec)
+    sys.modules[h_spec.name] = h_mod
+    h_spec.loader.exec_module(h_mod)
+
+    u_spec = importlib.util.spec_from_file_location('arm_controller.usb_connector_simulator_node', usb_sim_path)
+    u_mod = importlib.util.module_from_spec(u_spec)
+    sys.modules[u_spec.name] = u_mod
+    u_spec.loader.exec_module(u_mod)
+
+    f_pos = (0.60, 0.0125, 0.7092)
+    r_quat = (0.0, 0.0, 0.0, 1.0)
+
+    # Flush seated payload at (0.60, 0.00, 0.7160) -> DC tip at (0.60, 0.0125, 0.70955), clearance 0.35 mm
+    ok, dist = u_mod.compute_dc_power_connection(f_pos, r_quat, (0.60, 0.00, 0.7160), r_quat)
+    assert ok is True
+    assert abs(dist - 0.00035) < 1e-6
+
+    # +4 mm vertical gap -> disconnected
+    ok_gap, dist_gap = u_mod.compute_dc_power_connection(f_pos, r_quat, (0.60, 0.00, 0.7200), r_quat)
+    assert ok_gap is False
+    assert dist_gap > 0.003
+
+    # +3 mm radial X offset -> disconnected
+    ok_rad, _ = u_mod.compute_dc_power_connection(f_pos, r_quat, (0.603, 0.00, 0.7160), r_quat)
+    assert ok_rad is False
+
+    # 180 deg yaw reversal -> polarized shroud blocks connection
+    rev_quat = (0.0, 0.0, 1.0, 0.0)
+    ok_rev, _ = u_mod.compute_dc_power_connection(f_pos, r_quat, (0.60, 0.00, 0.7160), rev_quat)
+    assert ok_rev is False

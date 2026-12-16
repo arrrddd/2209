@@ -20,6 +20,7 @@ import subprocess
 import sys
 import threading
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -42,8 +43,50 @@ SMOKE_TRIALS = [
     ("dx_pos", 10.0, 0.0, 0.0, 0.0, 0.0),
 ]
 
+R2_VERIFY_TRIALS = [
+    ("baseline", 0.0, 0.0, 0.0, 0.0, 0.0),
+    ("baseline", 0.0, 0.0, 0.0, 0.0, 0.0),
+    ("baseline", 0.0, 0.0, 0.0, 0.0, 0.0),
+    ("baseline", 0.0, 0.0, 0.0, 0.0, 0.0),
+    ("baseline", 0.0, 0.0, 0.0, 0.0, 0.0),
+    ("droll_sweep", 0.0, 0.0, -15.0, 0.0, 0.0),
+    ("droll_sweep", 0.0, 0.0, -8.0, 0.0, 0.0),
+    ("droll_sweep", 0.0, 0.0, 8.0, 0.0, 0.0),
+    ("droll_sweep", 0.0, 0.0, 15.0, 0.0, 0.0),
+    ("dpitch_sweep", 0.0, 0.0, 0.0, -15.0, 0.0),
+    ("dpitch_sweep", 0.0, 0.0, 0.0, 15.0, 0.0),
+]
+
+PITCH_CHECK_TRIALS = [
+    ("baseline", 0.0, 0.0, 0.0, 0.0, 0.0),
+    ("dpitch_sweep", 0.0, 0.0, 0.0, -15.0, 0.0),
+    ("dpitch_sweep", 0.0, 0.0, 0.0, 15.0, 0.0),
+    ("dpitch_sweep", 0.0, 0.0, 0.0, -8.0, 0.0),
+    ("dpitch_sweep", 0.0, 0.0, 0.0, 8.0, 0.0),
+]
+
+SYM_CHECK_TRIALS = [
+    ("baseline", 0.0, 0.0, 0.0, 0.0, 0.0),
+    ("dx_sweep", -10.0, 0.0, 0.0, 0.0, 0.0),
+    ("dx_sweep", 10.0, 0.0, 0.0, 0.0, 0.0),
+    ("dy_sweep", 0.0, -10.0, 0.0, 0.0, 0.0),
+    ("dy_sweep", 0.0, 10.0, 0.0, 0.0, 0.0),
+    ("diag_2d", 3.0, 3.0, 0.0, 0.0, 0.0),
+    ("diag_2d", -5.0, 5.0, 0.0, 0.0, 0.0),
+    ("diag_2d", 10.0, 10.0, 0.0, 0.0, 0.0),
+]
+
+PLANNING_METHOD_DESC = (
+    "Unified MoveIt 2 MoveGroupInterface OMPL joint-space planning (with unified "
+    "analytical 6-DOF spherical-wrist IK targets, continuous no-flip branch) and "
+    "MoveIt 2 computeCartesianPath vertical lift/descent over ros2_control "
+    "JointTrajectoryController"
+)
+
 FULL_TRIALS = [
-    # Baseline repeatability (3)
+    # Baseline repeatability (5 required -> 100% hard gate before sweeps)
+    ("baseline", 0.0, 0.0, 0.0, 0.0, 0.0),
+    ("baseline", 0.0, 0.0, 0.0, 0.0, 0.0),
     ("baseline", 0.0, 0.0, 0.0, 0.0, 0.0),
     ("baseline", 0.0, 0.0, 0.0, 0.0, 0.0),
     ("baseline", 0.0, 0.0, 0.0, 0.0, 0.0),
@@ -65,11 +108,13 @@ FULL_TRIALS = [
     ("dy_sweep", 0.0, 5.0, 0.0, 0.0, 0.0),
     ("dy_sweep", 0.0, 7.0, 0.0, 0.0, 0.0),
     ("dy_sweep", 0.0, 10.0, 0.0, 0.0, 0.0),
-    # 2D diagonal (ΔX, ΔY) sweep (4)
+    # 2D diagonal (ΔX, ΔY) symmetric sweep (6)
     ("diag_2d", 3.0, 3.0, 0.0, 0.0, 0.0),
     ("diag_2d", -3.0, -3.0, 0.0, 0.0, 0.0),
     ("diag_2d", 5.0, -5.0, 0.0, 0.0, 0.0),
-    ("diag_2d", 7.0, 7.0, 0.0, 0.0, 0.0),
+    ("diag_2d", -5.0, 5.0, 0.0, 0.0, 0.0),
+    ("diag_2d", 10.0, 10.0, 0.0, 0.0, 0.0),
+    ("diag_2d", -10.0, -10.0, 0.0, 0.0, 0.0),
     # ΔRoll sweep (4)
     ("droll_sweep", 0.0, 0.0, -15.0, 0.0, 0.0),
     ("droll_sweep", 0.0, 0.0, -8.0, 0.0, 0.0),
@@ -111,6 +156,8 @@ CSV_FIELDS = [
     "hall_disparity",
     "usb_connected",
     "usb_tip_dist_mm",
+    "dc_power_connected",
+    "dc_power_tip_dist_mm",
     "latch_left_mm",
     "latch_right_mm",
     "dock_success",
@@ -145,6 +192,8 @@ class SweepObserver(Node):
         self.hall = [0.0, 0.0, 0.0, 0.0]
         self.usb_connected = False
         self.tip_dist_m = -1.0
+        self.dc_power_connected = False
+        self.dc_tip_dist_m = -1.0
         self.power_status = False
         self.active_module = ""
         self.last_insp_img: Optional[RosImage] = None
@@ -160,6 +209,8 @@ class SweepObserver(Node):
         self.create_subscription(Float32MultiArray, "/rover/sensors/hall_signals", self._cb_hall, 10)
         self.create_subscription(Bool, "/rover/sensors/usb_connected", self._cb_usb, 10)
         self.create_subscription(Float32, "/rover/sensors/usb_c_tip_distance_m", self._cb_tip, 10)
+        self.create_subscription(Bool, "/rover/sensors/dc_power_connected", self._cb_dc, 10)
+        self.create_subscription(Float32, "/rover/sensors/dc_power_tip_distance_m", self._cb_dc_tip, 10)
         self.create_subscription(Bool, "/rover/payload/power_status", self._cb_power, 10)
         self.create_subscription(String, "/rover/payload/active_module", self._cb_module, 10)
         self.create_subscription(RosImage, "/inspection_camera/image", self._cb_insp, 10)
@@ -198,6 +249,14 @@ class SweepObserver(Node):
         with self.lock:
             self.tip_dist_m = float(msg.data)
 
+    def _cb_dc(self, msg: Bool):
+        with self.lock:
+            self.dc_power_connected = bool(msg.data)
+
+    def _cb_dc_tip(self, msg: Float32):
+        with self.lock:
+            self.dc_tip_dist_m = float(msg.data)
+
     def _cb_power(self, msg: Bool):
         with self.lock:
             self.power_status = bool(msg.data)
@@ -219,6 +278,8 @@ class SweepObserver(Node):
                 "hall": list(self.hall),
                 "usb_connected": self.usb_connected,
                 "tip_dist_m": self.tip_dist_m,
+                "dc_power_connected": self.dc_power_connected,
+                "dc_tip_dist_m": self.dc_tip_dist_m,
                 "power_status": self.power_status,
                 "active_module": self.active_module,
                 "last_insp_img": self.last_insp_img,
@@ -248,21 +309,83 @@ def reset_payload_and_undock(env: dict) -> None:
         timeout=15,
         check=False,
     )
-    subprocess.run(
-        [
-            "ign", "service", "-s", "/world/landing_platform_world/set_pose",
-            "--reqtype", "ignition.msgs.Pose",
-            "--reptype", "ignition.msgs.Boolean",
-            "--timeout", "3000",
-            "--req", 'name: "payload_sensor_cam" position {x: -0.04 y: 0.42 z: 0.455} orientation {x: 0.0 y: 0.0 z: 0.0 w: 1.0}',
-        ],
-        env=env,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        timeout=5,
-        check=False,
-    )
+    for model_pose in (
+        'name: "arm" position {x: 0.16 y: 1.03 z: 0.45} orientation {x: 0.0 y: 0.0 z: 0.0 w: 1.0}',
+        'name: "rover" position {x: 0.60 y: 0.00 z: 0.45} orientation {x: 0.0 y: 0.0 z: 0.0 w: 1.0}',
+        'name: "payload_sensor_cam" position {x: -0.04 y: 0.42 z: 0.455} orientation {x: 0.0 y: 0.0 z: 0.0 w: 1.0}',
+    ):
+        subprocess.run(
+            [
+                "ign", "service", "-s", "/world/landing_platform_world/set_pose",
+                "--reqtype", "ignition.msgs.Pose",
+                "--reptype", "ignition.msgs.Boolean",
+                "--timeout", "3000",
+                "--req", model_pose,
+            ],
+            env=env,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+            check=False,
+        )
     time.sleep(0.8)
+
+
+def write_json_summary(
+    out_json: Path,
+    mode: str,
+    rows: list[dict],
+    baseline_ok_count: int,
+    planned_total: int,
+    gate_passed: bool,
+) -> None:
+    groups: dict[str, dict] = {}
+    for row in rows:
+        grp = row["group"]
+        bucket = groups.setdefault(grp, {"rows": []})
+        bucket["rows"].append(row)
+
+    group_summary: dict[str, dict] = {}
+    for grp, bucket in groups.items():
+        grows = bucket["rows"]
+        passed = sum(1 for r in grows if r["dock_success"])
+        total = len(grows)
+        ok_rows = [r for r in grows if r["dock_success"]]
+        mean_rad = round(sum(r["settled_radial_mm"] for r in ok_rows) / len(ok_rows), 3) if ok_rows else None
+        mean_dur = round(sum(r["dock_duration_s"] for r in ok_rows) / len(ok_rows), 3) if ok_rows else None
+        group_summary[grp] = {
+            "total": total,
+            "passed": passed,
+            "failed": total - passed,
+            "pass_rate_pct": round(100.0 * passed / total, 1) if total else 0.0,
+            "mean_settled_radial_mm": mean_rad,
+            "mean_dock_duration_s": mean_dur,
+        }
+
+    baseline_total = sum(1 for r in rows if r["group"] == "baseline")
+    passed_trials = sum(1 for r in rows if r["dock_success"])
+    payload = {
+        "metadata": {
+            "mode": mode,
+            "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+            "planning_method": PLANNING_METHOD_DESC,
+            "dock_center_world_m": [0.60, 0.00, 0.716],
+            "funnel_capture_half_width_mm": 7.75,
+            "planned_trials": planned_total,
+            "executed_trials": len(rows),
+            "baseline_passed": baseline_ok_count,
+            "baseline_total": baseline_total,
+            "baseline_gate_passed": gate_passed,
+            "passed_trials": passed_trials,
+            "failed_trials": len(rows) - passed_trials,
+            "pass_rate_pct": round(100.0 * passed_trials / len(rows), 1) if rows else 0.0,
+        },
+        "group_summary": group_summary,
+        "trials": rows,
+    }
+    out_json.parent.mkdir(parents=True, exist_ok=True)
+    with open(out_json, "w") as jf:
+        json.dump(payload, jf, indent=2)
 
 
 def cleanup_stale_gazebo() -> None:
@@ -297,16 +420,30 @@ def cleanup_stale_gazebo() -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", choices=("smoke", "full"), default="smoke")
+    parser.add_argument("--mode", choices=("smoke", "pitch_check", "sym_check", "r2_verify", "full"), default="smoke")
     parser.add_argument("--out", default="")
+    parser.add_argument("--json-out", default="")
     args = parser.parse_args()
 
     cleanup_stale_gazebo()
 
-    trials = SMOKE_TRIALS if args.mode == "smoke" else FULL_TRIALS
-    out_csv = Path(args.out) if args.out else (
-        DATA_DIR / ("ip4_smoke_test.csv" if args.mode == "smoke" else "ip4_tolerance_sweep.csv")
-    )
+    if args.mode == "smoke":
+        trials = SMOKE_TRIALS
+        default_name = "ip4_smoke_test.csv"
+    elif args.mode == "pitch_check":
+        trials = PITCH_CHECK_TRIALS
+        default_name = "ip4_pitch_check.csv"
+    elif args.mode == "sym_check":
+        trials = SYM_CHECK_TRIALS
+        default_name = "ip4_sym_check.csv"
+    elif args.mode == "r2_verify":
+        trials = R2_VERIFY_TRIALS
+        default_name = "ip4_r2_verify.csv"
+    else:
+        trials = FULL_TRIALS
+        default_name = "ip4_tolerance_sweep.csv"
+    out_csv = Path(args.out) if args.out else (DATA_DIR / default_name)
+    out_json = Path(args.json_out) if args.json_out else out_csv.with_suffix(".json")
 
     env = os.environ.copy()
     env["LC_NUMERIC"] = "en_US.UTF-8"
@@ -384,11 +521,13 @@ def main() -> int:
         )
         time.sleep(1.0)
 
+        all_rows: list[dict] = []
         with open(out_csv, "w", newline="") as f:
             writer = csv.DictWriter(f, fieldnames=CSV_FIELDS)
             writer.writeheader()
             f.flush()
 
+            baseline_ok_count = 0
             for idx, (grp, ex, ey, er, ep, eyaw) in enumerate(trials, 1):
                 reset_payload_and_undock(env)
                 print(
@@ -473,6 +612,8 @@ def main() -> int:
                     "hall_disparity": round(max(h) - min(h), 4),
                     "usb_connected": snap["usb_connected"],
                     "usb_tip_dist_mm": round(snap["tip_dist_m"] * 1000.0, 3),
+                    "dc_power_connected": snap["dc_power_connected"],
+                    "dc_power_tip_dist_mm": round(snap["dc_tip_dist_m"] * 1000.0, 3),
                     "latch_left_mm": round(snap["latch_left"] * 1000.0, 3),
                     "latch_right_mm": round(snap["latch_right"] * 1000.0, 3),
                     "dock_success": dock_ok,
@@ -484,12 +625,24 @@ def main() -> int:
                 }
                 writer.writerow(row)
                 f.flush()
+                all_rows.append(row)
 
                 print(
                     f"  -> dock_success={dock_ok} | pre=({pr[0]:.4f},{pr[1]:.4f},{pr[2]:.4f}) "
                     f"-> settled=({dx_mm:+.2f}mm, {dy_mm:+.2f}mm, Z={cp[2]:.4f}m, tilt={tilt_deg:.2f}°) "
-                    f"| hall_min={min(h):.3f} usb={snap['usb_connected']} dur={row['dock_duration_s']:.2f}s"
+                    f"| hall_min={min(h):.3f} usb={snap['usb_connected']} dc={snap['dc_power_connected']} dur={row['dock_duration_s']:.2f}s"
                 )
+
+                if grp == "baseline":
+                    baseline_ok_count += int(dock_ok)
+
+                if args.mode in ("r2_verify", "full") and idx == 5 and baseline_ok_count < 5:
+                    write_json_summary(out_json, args.mode, all_rows, baseline_ok_count, len(trials), False)
+                    print(
+                        f"\n[GATE_FAILED] Baseline (0 mm, 0 deg) passed only {baseline_ok_count}/5 (< 100%). "
+                        "Aborting sweep per R2 requirement."
+                    )
+                    return 3
 
                 if dock_ok and not saved_pass_shot and (abs(ex) >= 3.0 or abs(ey) >= 3.0):
                     obs.save_insp_png(FIG_DIR / "ip4_sweep_pass_offset.png")
@@ -498,7 +651,16 @@ def main() -> int:
                     obs.save_insp_png(FIG_DIR / "ip4_sweep_fail_rejected.png")
                     saved_fail_shot = True
 
-        print(f"\n[SWEEP] Completed {len(trials)} trials -> {out_csv}")
+        baseline_total = sum(1 for r in all_rows if r["group"] == "baseline")
+        write_json_summary(
+            out_json,
+            args.mode,
+            all_rows,
+            baseline_ok_count,
+            len(trials),
+            baseline_total == 0 or baseline_ok_count == baseline_total,
+        )
+        print(f"\n[SWEEP] Completed {len(trials)} trials -> {out_csv} & {out_json}")
         return 0
 
     finally:
